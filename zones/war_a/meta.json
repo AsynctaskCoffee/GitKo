@@ -1,0 +1,1 @@
+{"size":257,"tileSize":4,"worldSize":1024,"tileCount":67,"images":"png","hasMinimap":false,"tileTex":{"fmt":"dxt1","layers":67,"levels":[[0,548864,128,128]],"runtimeMips":true,"split":false},"colormapPx":1024,"water":{"caust":{"frames":32},"ponds":[{"off":0,"vc":24,"width":4,"tex":"bat_water.png"},{"off":1056,"vc":24,"width":4,"tex":"bat_water.png"}]}}

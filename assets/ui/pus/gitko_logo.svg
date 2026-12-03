@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 60" width="240" height="60">
+  <defs>
+    <linearGradient id="g1" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#fff4c4"/>
+      <stop offset="50%" stop-color="#e5aa3d"/>
+      <stop offset="100%" stop-color="#7c470c"/>
+    </linearGradient>
+  </defs>
+  <text x="120" y="42" text-anchor="middle" font-family="Cinzel, Georgia, serif" font-weight="900" font-size="36" letter-spacing="4" fill="url(#g1)" stroke="#1c0d04" stroke-width="4" paint-order="stroke">GITKO</text>
+</svg>

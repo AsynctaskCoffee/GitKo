@@ -1,0 +1,1 @@
+{"size":129,"tileSize":4,"worldSize":512,"tileCount":219,"images":"png","hasMinimap":false,"tileTex":{"fmt":"dxt1","layers":219,"levels":[[0,1794048,128,128]],"runtimeMips":true,"split":false},"colormapPx":512,"water":{"caust":{"frames":32},"ponds":[{"off":0,"vc":225,"width":15,"tex":"ka_water.png"},{"off":9900,"vc":225,"width":15,"tex":"ka_water.png"}]}}

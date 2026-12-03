@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 141" width="360" height="141">
+  <defs>
+    <linearGradient id="goldGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#fff4c4"/>
+      <stop offset="28%" stop-color="#f2c45a"/>
+      <stop offset="55%" stop-color="#b67b1d"/>
+      <stop offset="82%" stop-color="#f5d173"/>
+      <stop offset="100%" stop-color="#6e420b"/>
+    </linearGradient>
+    <linearGradient id="koGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ffdfa0"/>
+      <stop offset="45%" stop-color="#e39d2d"/>
+      <stop offset="100%" stop-color="#7c330c"/>
+    </linearGradient>
+    <radialGradient id="gem" cx="50%" cy="40%" r="55%">
+      <stop offset="0%" stop-color="#ff9988"/>
+      <stop offset="45%" stop-color="#dd1818"/>
+      <stop offset="100%" stop-color="#4d0000"/>
+    </radialGradient>
+    <filter id="shadow" x="-15%" y="-15%" width="130%" height="140%">
+      <feDropShadow dx="0" dy="3" stdDeviation="3.5" flood-color="#000" flood-opacity="0.92"/>
+    </filter>
+  </defs>
+  <g filter="url(#shadow)">
+    <!-- crest wings / emblem behind top center gem -->
+    <path d="M180 12 L198 30 L180 48 L162 30 Z" fill="#2c1708" stroke="#d59d3c" stroke-width="2.5"/>
+    <path d="M116 32 Q148 20 164 30 Q144 37 124 41 Z" fill="url(#goldGrad)" stroke="#231004" stroke-width="1.5"/>
+    <path d="M244 32 Q212 20 196 30 Q216 37 236 41 Z" fill="url(#goldGrad)" stroke="#231004" stroke-width="1.5"/>
+    <polygon points="180,17 192,30 180,43 168,30" fill="url(#gem)" stroke="#ffe0a0" stroke-width="1.4"/>
+    <!-- Main Title -->
+    <text x="180" y="102" text-anchor="middle" font-family="Cinzel, Georgia, 'Times New Roman', serif" font-weight="900" font-size="64" letter-spacing="4" fill="#180a03" stroke="#120601" stroke-width="9" paint-order="stroke">GITKO</text>
+    <text x="180" y="102" text-anchor="middle" font-family="Cinzel, Georgia, 'Times New Roman', serif" font-weight="900" font-size="64" letter-spacing="4" fill="url(#goldGrad)" stroke="#3a1c06" stroke-width="2">GITKO</text>
+    <!-- Subtitle -->
+    <text x="180" y="128" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-weight="700" font-size="13.5" letter-spacing="5" fill="url(#koGrad)" stroke="#140802" stroke-width="3" paint-order="stroke">OFFLINE WORLD EDITION</text>
+  </g>
+</svg>
