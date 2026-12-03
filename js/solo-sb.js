@@ -2322,8 +2322,9 @@
           untrack() { return Promise.resolve('ok'); },
           presenceState() {
             const out = { ...presence };
-            if (name === 'oyun:genel' && be) {
-              for (const b of be.bots) {
+            const beNow = ensureBotEngine();
+            if (name === 'oyun:genel' && beNow) {
+              for (const b of beNow.bots) {
                 out[String(b.id)] = [{
                   id: b.id, name: b.name, nation: b.nation, cls: b.cls, level: b.level, zone: b.zone, gm: 0,
                   pel: { k: b.clan, v: 1 },
