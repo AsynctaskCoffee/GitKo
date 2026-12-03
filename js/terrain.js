@@ -235,7 +235,7 @@ export function buildTerrain(z, renderer) {
       uAmbient: { value: new THREE.Color(0.55, 0.57, 0.62) },
       uFogColor: { value: new THREE.Color(0.66, 0.74, 0.82) },
       uFogNear: { value: 250 }, uFogFar: { value: 900 },
-      uLodNear: { value: 300 }, uLodFar: { value: 460 },   // karo dokusu sis başlangıcına kadar korunur
+      uLodNear: { value: 340 }, uLodFar: { value: 500 },   // karo dokusu sis başlangıcına kadar korunur
     },
     vertexShader: /* glsl */`
       in vec2 uv1t; in vec2 uv2t; in vec2 layers; in float yzl; in float yzw;
@@ -301,7 +301,8 @@ export function buildTerrain(z, renderer) {
           col = mix(col, col * isik, uSunAmt);
         }
         float fog = smoothstep(uFogNear, uFogFar, vDist);
-        vec3 fogG = mix(uFogColor * 12.92, 1.055 * pow(uFogColor, vec3(1.0/2.4)) - 0.055, step(0.0031308, uFogColor));
+        vec3 fcSafe = max(uFogColor, vec3(0.0));
+        vec3 fogG = mix(fcSafe * 12.92, 1.055 * pow(fcSafe, vec3(1.0/2.4)) - 0.055, step(0.0031308, fcSafe));
         fragColor = vec4(mix(col, fogG, fog), 1.0);
       }`,
   });

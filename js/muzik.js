@@ -33,6 +33,14 @@ function oynat() {
 export function muzikCal(ad) {
   if (simdiki === ad && audio) { oynat(); return; }
   simdiki = ad;
+  if (window.KO_SOLO_MODE && !new URLSearchParams(location.search).has('npcassets')) {
+    if (window.caches) caches.open('ko-dosyalar-v2').then((c) => c.match(BASE + ad + '.ogg')).then((r) => r?.blob()).then((b) => {
+      if (!b) return;
+      const yeni = new Audio(URL.createObjectURL(b)); yeni.loop = true;
+      const eski = audio; audio = yeni; if (eski) eski.pause(); oynat();
+    }).catch(() => {});
+    return;
+  }
   const yeni = new Audio(BASE + ad + '.ogg'); yeni.loop = true; yeni.preload = 'auto';
   // launcher önbelleğinde varsa oradan (ağdan yeniden indirilmez)
   if (window.caches) caches.open('ko-dosyalar-v1').then((c) => c.match(BASE + ad + '.ogg')).then((r) => r?.blob()).then((b) => { if (b && audio === yeni) { const t = yeni.currentTime; yeni.src = URL.createObjectURL(b); yeni.currentTime = t || 0; oynat(); } }).catch(() => {});

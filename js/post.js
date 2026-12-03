@@ -8,7 +8,7 @@ export const MODES = {
   sinema: { label: 'Sinematik', sat: 0.88, con: 1.12, tint: [1.05, 1.0, 0.92], vig: 0.45, gray: 0 },
   // Klasik KO: kullanıcının KO ekran görüntüsüne göre (Moradon, 606/467): DX-11 ekran efektleri yok (ton eşleme, parlama, pus), renkler
   // KO'daki gibi hafif soluk ve yeşile çalan (çimen S≈0,38 H≈72°, toprak kahve-gri), biraz daha koyu ve kontrastlı
-  klasik: { label: 'Klasik KO', sat: 0.72, con: 1.06, tint: [0.95, 1.03, 0.98], vig: 0, gray: 0, vib: 0, bright: 0.95, saf: true },
+  klasik: { label: 'Klasik KO (Full HD)', sat: 0.96, con: 1.05, tint: [0.98, 1.02, 1.0], vig: 0, gray: 0, vib: 0.08, bright: 1.0, saf: false },
   gece: { label: 'Gece', sat: 0.7, con: 1.05, tint: [0.78, 0.86, 1.12], vig: 0.35, gray: 0 },
   sb: { label: 'Siyah-beyaz', sat: 1, con: 1.1, tint: [1, 1, 1], vig: 0.25, gray: 1 },
 };

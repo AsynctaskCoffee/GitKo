@@ -171,7 +171,7 @@ if (BOOT?.character) (() => {
 // ---------------- sahne
 // (7.11) ısınma: yüksek DPI ekranda (oran ≥ 1,5) MSAA kenar yumuşatma kapalı — pikseller zaten küçük, 4× örnekleme × 4× piksel GPU'yu çok ısıtıyordu;
 //   'high-performance' çift GPU'lu dizüstünde her zaman harici ekran kartını açtırıyordu → tarayıcı seçsin (çoğunlukla tümleşik, serin)
-const renderer = new THREE.WebGLRenderer({ canvas: $('sahne'), antialias: (devicePixelRatio || 1) < 1.5, powerPreference: 'default' });
+const renderer = new THREE.WebGLRenderer({ canvas: $('sahne'), antialias: true, powerPreference: 'high-performance' });
 // (7.11) pil ile çalışırken (şarj olmuyor): en çok 30 FPS ve çizim oranı en çok 1,5
 window.__koPil = false;
 try { navigator.getBattery?.().then((b) => { const f = () => { window.__koPil = !b.charging; }; f(); b.addEventListener('chargingchange', f); }).catch(() => {}); } catch {}
@@ -215,17 +215,15 @@ const tuval = { pr: null, w: 0, h: 0, uygula: () => {} };
     ss(w, h, false);
   };
 }
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setPixelRatio(Math.min(Math.max(devicePixelRatio || 1, 1.25), 2));
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 { const R = renderer; try { const gl = R.getContext(); let k = null; try { k = localStorage.getItem('ko-canli-renk'); } catch {} if (k !== '0' && !/Edg\//.test(navigator.userAgent) && 'drawingBufferColorSpace' in gl) gl.drawingBufferColorSpace = 'display-p3'; } catch {} }   // (5.11) Chrome'da Edge'deki canlı renkler: çizim tamponu Display-P3 sayılır (sRGB değerleri geniş gamda yorumlanır, Edge'in renk yönetimsiz görüntüsü gibi); kapatmak: localStorage ko-canli-renk = 0
 const scene = new THREE.Scene();
 // KO Option.ini [ViewPort] Distance 512; burada çizim 420 m, sis 30 m'den başlar (KO'daki uzak mavi pus)
-const VIEW_DIST = 150;   // görüş mesafesi (herkes için sabit): küçük nesneler (ağaç, çit, eşya…) bu mesafede kaybolur
-const WORLD_DIST = 420;  // çizim sınırı: arazi, binalar ve büyük yapılar; bunun ötesi tamamen siste kalır, çizilmez (hız)
-// KO mesafe sisi: oyuncunun ~30 m ötesinden başlayan hafif sis (renk: bölgenin n3sky FogColor'u, öğlen açık mavi-turkuaz) — çizim sınırında tam
-const FOG_NEAR = 30;
-// sis yoğunluğu: tam sise ulaşma mesafesi kısaltılır (×1,18 daha yoğun) → sis 30 m'den başlar, ~380 m'de tam
-const FOG_YOGUN = 1.357;   // 1,18 × 1,15 (genel çevre sisi %15 arttırıldı)
+const VIEW_DIST = 260;   // Full HD görüş mesafesi: ağaç, çit, yapılar pop-in yapmaz
+const WORLD_DIST = 512;  // OpenKO Option.ini Distance 512
+const FOG_NEAR = 75;
+const FOG_YOGUN = 1.15;
 const FOG_FAR = FOG_NEAR + (WORLD_DIST - FOG_NEAR) / FOG_YOGUN;
 const FX = { ...loadSettings().fx };
 const fogColor = new THREE.Color().setHex(0x70cdba, THREE.SRGBColorSpace);
@@ -1260,7 +1258,7 @@ $('mini-dot').addEventListener('click', (e) => {
         YUKLE.push(import('./fx.js').then(async (F) => {
           await F.loadFX('./assets/fx');
           state.fx = new F.FXManager(scene, camera, (x, z) => state.heightAt(x, z));
-          state.fxBolgeKutup = [`${params.get('npcassets') || REMOTE_ZONES}/fxzone`, './assets/fxzone2', './assets/fxzone3', './assets/fxzone4'];   // dünya editörü objelerinin efektleri için (bölge efekt kütüphaneleri)
+          state.fxBolgeKutup = ['./assets/fxzone2', './assets/fxzone3', './assets/fxzone4'];   // dünya editörü objelerinin efektleri için (bölge efekt kütüphaneleri)
           state.efekt = (id, p, o = {}) => state.fx?.play(id, { pos: new THREE.Vector3(p.x, p.y, p.z), ...o });
           state.donanim?.setFx?.(state.fx);
           if (state.gear && state.avatar) state.donanim?.applyGear(state.avatar, BOOT.character.race, state.gear, true);
@@ -1270,20 +1268,15 @@ $('mini-dot').addEventListener('click', (e) => {
           for (const [id, r] of remotes) { gmAura(r.obj, GMS.has(Number(id)) && r.meta?.gmfx !== false); if (r.meta?.gn) genieUzak(r.obj, true); }
           // KO bölge efektleri (<zone>.opdsub): şelale / çeşme suyu, fenerler, ocaklar… nesneye bağlı döngü efektleri
           try {
-            // Storage'da yoksa sitedeki deadsoft yerleşimi (assets/fxyer: kaleler, Eslant, Ronark Land, zindanlar…) + ek efekt kütüphanesi fxzone2
-            let yr = await fetch(`${base}/fxyer.json`, { cache: 'no-cache' }).catch(() => null);
-            if (!yr?.ok) yr = await fetch(`./assets/fxyer/${HARITA}.json`).catch(() => null);
+            const FXYER_LOCAL = new Set(['arena','battlezone','battlezone_b','battlezone_d','battlezone_e','bossmode','clanfight_b','dungeond','dungeon_a','dungeon_b1th','dungeon_b2th','elmo2004','eslantzone','freezone_a_event2012','freezone_b','freezone_b_2012event','freezone_c','in_dungeon01','in_dungeon02','in_dungeon03','in_dungeon04','in_dungeon05','itemzone_a','karus2004','new_runawar','old_elmo','old_karus','sky_war_2009','war_a']);
+            let yr = params.get('npcassets') ? await fetch(`${base}/fxyer.json`, { cache: 'no-cache' }).catch(() => null) : null;
+            if (!yr?.ok && FXYER_LOCAL.has(HARITA)) yr = await fetch(`./assets/fxyer/${HARITA}.json`).catch(() => null);
             if (yr?.ok) {
               const yer = await yr.json();
-              // orijinal KO Moradon örsü (obj_co_itemup) çevresinde dönen yeşil efekt (moru_parti_2.fxb, orijinal opdsub; kütüphane fxzone4) —
-              // Storage'daki eski yerleşimde yoksa eklenir
-              // Moradon yel değirmeni (obj_mora_bill_004_2007, 766,351, 90° dönük): opdsub'daki efekt ofseti dünya ekseninde — nesnenin dönüşüyle
-              // çevrilince kanatlar binanın sokak tarafında havada kalıyordu. Doğrusu: ofset (0,1; 23,6; −11,2) döndürülmeden, efekt dönüşü kimlik →
-              // kanatlar binanın deniz tarafındaki duvarına yapışık (diğer değirmenlerdeki +x yuvası ile aynı duvar)
               for (const r of yer) if (r[0] === '70119_mora_forge_wing.fxb' && Math.abs(r[1] - 755.26) < 0.5 && Math.abs(r[3] - 351) < 0.5) { r[1] = 766.56; r[2] = 23.14; r[3] = 340.02; r[4] = 0; r[5] = 0; r[6] = 0; r[7] = 1; }
               if (ZONE === 'moradon' && !yer.some((r) => r[0] === 'moru_parti_2.fxb')) yer.push(['moru_parti_2.fxb', 816.14, 16, 607.18, 0, 0, 0, 1, 1]);
-              // sırayla: aynı adlı efektte önce eklenen kütüphane geçerli (Storage fxzone asıl kaynak; fxzone2/3 yalnız eksikleri tamamlar — paralel yüklemede fxzone3'ün eksik dokulu kopyası öne geçip beyaz kareler çıkarıyordu)
-              for (const b of [`${params.get('npcassets') || REMOTE_ZONES}/fxzone`, './assets/fxzone2', './assets/fxzone3', './assets/fxzone4']) await F.fxEkle(b).catch(() => {});   // fxzone3: meşale/ateş (2010_fire_ground), fener ışıkları, şelale…
+              const fxSrc = params.get('npcassets') ? [`${params.get('npcassets')}/fxzone`, './assets/fxzone2', './assets/fxzone3', './assets/fxzone4'] : ['./assets/fxzone2', './assets/fxzone3', './assets/fxzone4'];
+              for (const b of fxSrc) await F.fxEkle(b).catch(() => {});
               const liste = []; let msKapilar = null;
               // Moradon ulus kapıları (corea_soccer_post_*): El Morad kapısı mavi, Karus kapısı kırmızı (dosyada ters) ve %51 yavaş dönüş (0,7 × 0,7)
               const KAPI_FX = ZONE === 'moradon' ? { 'corea_soccer_post_alll.fxb': 'corea_soccer_post_blue.fxb', 'corea_soccer_post_blue.fxb': 'corea_soccer_post_alll.fxb' } : {};

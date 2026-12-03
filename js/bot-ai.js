@@ -1,6 +1,7 @@
-// GitKo Living AI World Engine: 100 Smart Bots (50 Karus + 50 El Morad)
-// Handles living Moradon merchants & upgraders, EXP grinding parties, Ronark Land/Ardream/Arena PK squads,
-// smart player awareness (chat/buffs/heals/PMs/parties/trades), and dynamic world broadcasts.
+// GitKo Living AI World Engine: 500 GTA6-Style Open-World Smart Bots (250 Karus + 250 El Morad)
+// Handles living Moradon markets, anvil crafters, dungeon/field EXP parties, 70v70 Ronark Land PK warfare,
+// smart player awareness (healing/assisting/taunting/remembering rivals/chat/PMs/parties/trades),
+// stamina/resting routines, cross-zone travel, and live Open-World telemetry.
 (() => {
   const g = globalThis;
 
@@ -51,7 +52,7 @@
     [340410109, 210000000, 1], [330110255, 190000000, 1],
   ];
 
-  const KARUS_NAMES = [
+  const KARUS_BASE_NAMES = [
     'KralWarrior', 'xShadowBlade', 'KarusMageTR', 'BufferBaba', 'AsasKral',
     'RebornOrc', 'BuzPrensi', 'KaosEfendisi', 'AnkaPriest', 'KaraSovalye',
     'TurkoAsas', 'EfendiWarr', 'DarkTuarek', 'ZehirOkcu', 'KanliBalta',
@@ -64,18 +65,58 @@
     'BuyuUstasi', 'YikilmazWarr', 'KutsalSifa', 'KaraFirtina', 'SonSavasci',
   ];
 
-  const ELMO_NAMES = [
+  const ELMO_BASE_NAMES = [
     'SirArthur', 'HolyLight', 'ElmoAsas', 'NovaQueen', 'BladeMaster',
     'HealMePls', 'AresKing', 'EagleEyeTR', 'ValkyrieX', 'PaladinCan',
     'GoldenSword', 'LightMage', 'JusticeBow', 'SacredPriest', 'BraveHeart',
     'SilverArrow', 'StormKnight', 'PhoenixFlame', 'AngelTouch', 'AresLegend',
-    'RoyalMerchant', 'ElmoTüccar', 'BuscuAbi', 'ChitinSatan', 'UpgradePro',
+    'RoyalMerchant', 'ElmoTuccar', 'BuscuAbi', 'ChitinSatan', 'UpgradePro',
     'RaptorBayi', 'ItemCenneti', 'BowlAvcisi', 'KritikVurus', 'MeteorRain',
     'DbPriest', 'AsasGirl', 'OkcuKral', 'SovalyeBerk', 'KardelenTR',
     'ElMoradBeyi', 'KoboldAvci', 'AshKnightTR', 'DarkMarePro', 'EslantHeal',
     'ArdreamKing', 'PorutuGucu', 'DemirKalkan', 'YildirimMage', 'SifaciEce',
     'GokhanWar', 'CesurYurek', 'KutsalKilic', 'SonSovalye', 'AydinlikOk',
   ];
+
+  const KARUS_ROOTS = [
+    'Kaos', 'Golge', 'Ork', 'Zehir', 'Buz', 'Ates', 'Kara', 'Vahsi', 'Kanli', 'Demir',
+    'Kral', 'Kurian', 'Tuarek', 'Yaban', 'Gaddar', 'Sert', 'Firtina', 'Kuzey', 'Gece', 'Hancer',
+    'Balta', 'Reborn', 'Tank', 'Spike', 'Nova',
+  ];
+  const ELMO_ROOTS = [
+    'Sir', 'Holy', 'Ares', 'Valkyrie', 'Phoenix', 'Altin', 'Isik', 'Adalet', 'Cesur', 'Kral',
+    'Gumus', 'Yildirim', 'Efsane', 'Kutsal', 'Melek', 'Sovalye', 'Blade', 'Storm', 'Falcon', 'Nova',
+    'Guardian', 'Light', 'Shield', 'Arrow', 'Divine',
+  ];
+  const NAME_SUFFIXES = [
+    'TR', 'Pro', 'Bey', 'King', 'Asas', 'Warr', 'Mage', 'Priest', '06', '34',
+    '35', 'X', 'II', 'Prime', 'PvP', 'Solo', 'Reis', 'Pasa', 'Boss', 'Ghost',
+  ];
+
+  function generateNationNames(nation, count, seen) {
+    const base = nation === 1 ? KARUS_BASE_NAMES : ELMO_BASE_NAMES;
+    const roots = nation === 1 ? KARUS_ROOTS : ELMO_ROOTS;
+    const out = [];
+    for (const n of base) {
+      if (out.length < count && !seen.has(n.toLowerCase())) {
+        seen.add(n.toLowerCase());
+        out.push(n);
+      }
+    }
+    let idx = 0;
+    while (out.length < count) {
+      const r = roots[idx % roots.length];
+      const sf = NAME_SUFFIXES[Math.floor(idx / roots.length) % NAME_SUFFIXES.length];
+      const num = idx >= roots.length * NAME_SUFFIXES.length ? String(Math.floor(idx / 50) + 1) : '';
+      const cand = `${r}${sf}${num}`.slice(0, 18);
+      if (!seen.has(cand.toLowerCase())) {
+        seen.add(cand.toLowerCase());
+        out.push(cand);
+      }
+      idx++;
+    }
+    return out;
+  }
 
   const CLANS = {
     1: [
@@ -102,6 +143,7 @@
     'Unique Taki & Silah Pazari',
     'En Ucuz Scroll & Pot Burada',
     'Pazarlik Olur PM At Kral',
+    'Taze Shard +8 / Raptor +8 Burada!',
   ];
 
   const IDLE_CHATS = {
@@ -110,29 +152,34 @@
       'BUS lazim olan ceksin 1.25m dip fiyat.',
       'Chitin +7 set parcalari pazarda beyler.',
       'Takas veya indirim icin PM atabilirsiniz.',
+      'Ucuz pot ve scrollar kosedeki tezgahda!',
     ],
     anvil: [
       'Hadi bismillah +7 deniyorum!',
       'Anvil bugun cok yakiyor aman dikkat :(',
       'Kim +8 basti az once tebrikler!',
+      'Trina atip +8 salliyorum sans dileyin!',
     ],
     city: [
       'Selamun aleykum Moradon ahalisi!',
       'CZ cikacak var mi pt kuralim?',
       'Bankaya ugrayip Eslant geciyorum.',
-      'Pazarlar bayagi canli bugun.',
+      '500 kisi aktif dunya efsane akiyor!',
+      'Arena vs gelecek yazsin, kapisalim!',
     ],
     exp: [
       'Moblar guzel exp veriyor seri devam!',
       'Priest canimiza yetisiyorsun kralsin.',
       'Drop duserse paylasiriz gencler.',
       'Pt +1 yer var mi diye soran yazsin!',
+      'Seri donun bu slot cok bereketli.',
     ],
     pk: [
       'Bowl temiz degil dikkatli ilerleyin!',
       'Karsi irk cok kalabalik arkadan dolasalim.',
       'Tek yemeyin pot basin devam!',
       '1v1 gel korkma!',
+      'Mage ekip hazir mi? Novayla giriyoruz!',
     ],
     arena: [
       'Arenada vs atacak var mi?',
@@ -141,18 +188,14 @@
     ],
   };
 
-  const hash = (s) => {
-    let h = 2166136261;
-    for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
-    return h >>> 0;
-  };
+  const PERSONALITIES = ['aggressive', 'tactical', 'friendly', 'greedy', 'protector'];
+
   const rand = (seed) => {
     const x = Math.sin(seed * 12.9898 + 78.233) * 43758.5453;
     return x - Math.floor(x);
   };
   const pick = (arr, r) => arr[Math.floor(r * arr.length) % arr.length];
   const dist = (x1, z1, x2, z2) => Math.hypot(x1 - x2, z1 - z2);
-  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
   function baseClassFor(cls) {
     const c = Number(cls) || 1;
@@ -163,96 +206,133 @@
 
   function buildBotRoster(getItemFn) {
     const bots = [];
-    // Allocation per nation (total 50 Karus + 50 El Morad = 100):
-    // 0..6   (7): Moradon Merchants
-    // 7..8   (2): Moradon Anvil Upgraders
-    // 9..10  (2): Moradon City Roamers
-    // 11..13 (3): Moradon Arena Duelists
-    // 14..28 (15): Ronark Land (freezone_b) PK Squad
-    // 29..35 (7): Ardream (freezone) PK Squad
-    // 36..41 (6): Eslant (eslantzone) EXP Party
-    // 42..49 (8): Home Nation Zone (karus2004 / elmo2004) EXP Party & Town
+    const globalSeen = new Set();
+    // Allocation per nation: 250 Karus + 250 El Morad = 500 smart open-world bots!
+    // Per nation (0..249):
+    //   0..11   (12): Moradon Merchants (total 24 market stalls)
+    //   12..18  (7):  Moradon Anvil Crafters (total 14)
+    //   19..30  (12): Moradon City Travelers / Socialites (total 24)
+    //   31..39  (9):  Moradon Arena Duelists (total 18)
+    //   40..59  (20): Moradon Field EXP Parties (total 40 hunting outside walls)
+    //   60..129 (70): Ronark Land / CZ (freezone_b) Squad Warfare (total 140)
+    //   130..154 (25): Ardream (freezone) PK Squads (total 50)
+    //   155..174 (20): Runar / War Zone (battlezone_b / war_a) Skirmishers (total 40)
+    //   175..199 (25): Eslant (eslantzone) High-Level EXP & Boss Hunters (total 50)
+    //   200..244 (45): Home Nation Castle & Slay Zones (karus2004 / elmo2004) (total 90)
+    //   245..249 (5):  Arena / Delos Dungeon (arena / dungeon_b1th) Gladiators (total 10)
     for (const nation of [1, 2]) {
-      const names = nation === 1 ? KARUS_NAMES : ELMO_NAMES;
+      const names = generateNationNames(nation, 250, globalSeen);
       const clans = CLANS[nation];
-      const baseId = nation === 1 ? 2001 : 2051;
+      const baseId = nation === 1 ? 2001 : 2501;
 
-      for (let i = 0; i < 50; i++) {
+      for (let i = 0; i < 250; i++) {
         const id = baseId + i;
         const name = names[i];
         const r1 = rand(id * 3 + 1), r2 = rand(id * 5 + 7), r3 = rand(id * 11 + 13);
 
-        // Determine role & zone
         let role = 'pk', zone = 'freezone_b', level = 72 + Math.floor(r1 * 12);
         let ax = 1020, az = 980, respawnX = 1020, respawnZ = 980;
         let partyId = null;
 
-        if (i < 7) {
-          role = 'merchant'; zone = 'moradon'; level = 55 + Math.floor(r1 * 25);
-          const col = i % 7;
-          ax = 322 + col * 7.2 + (r2 - 0.5) * 1.4;
-          az = (nation === 1 ? 356 : 386) + (r3 - 0.5) * 2.5;
+        if (i < 12) {
+          role = 'merchant'; zone = 'moradon'; level = 55 + Math.floor(r1 * 28);
+          const lane = Math.floor(i / 6);
+          const col = i % 6;
+          ax = 320 + col * 6.8 + (r2 - 0.5) * 1.2;
+          az = (nation === 1 ? 354 - lane * 4.5 : 388 + lane * 4.5) + (r3 - 0.5) * 1.5;
           respawnX = ax; respawnZ = az;
-        } else if (i < 9) {
-          role = 'anvil'; zone = 'moradon'; level = 60 + Math.floor(r1 * 20);
-          ax = 303 + (i - 7) * 4 + (nation - 1) * 2;
-          az = 351 + (nation - 1) * 4;
+        } else if (i < 19) {
+          role = 'anvil'; zone = 'moradon'; level = 60 + Math.floor(r1 * 22);
+          const aidx = i - 12;
+          ax = 302 + (aidx % 4) * 3.2 + (nation - 1) * 1.5;
+          az = 349 + Math.floor(aidx / 4) * 3.5;
           respawnX = 320; respawnZ = 370;
-        } else if (i < 11) {
-          role = 'city'; zone = 'moradon'; level = 50 + Math.floor(r1 * 30);
-          ax = 335 + (i - 9) * 15;
-          az = 360 + (nation - 1) * 28;
+        } else if (i < 31) {
+          role = 'city'; zone = 'moradon'; level = 45 + Math.floor(r1 * 38);
+          const cidx = i - 19;
+          ax = 315 + (cidx * 17) % 85;
+          az = 335 + (cidx * 23) % 90;
           respawnX = 350; respawnZ = 370;
-        } else if (i < 14) {
+        } else if (i < 40) {
           role = 'arena'; zone = 'moradon'; level = 68 + Math.floor(r1 * 15);
-          ax = 702 + (i - 11) * 8;
-          az = nation === 1 ? 454 : 476;
+          const arIdx = i - 31;
+          ax = 696 + (arIdx % 5) * 7.5;
+          az = (nation === 1 ? 450 : 478) + Math.floor(arIdx / 5) * 6;
           respawnX = ax; respawnZ = az;
-        } else if (i < 29) {
+        } else if (i < 60) {
+          role = 'exp'; zone = 'moradon'; level = 5 + Math.floor(r1 * 25);
+          const fidx = i - 40;
+          // Spread around real Moradon monster camps (Worm/Bandicoot/Kecoon/Werewolf/Orc Watcher)
+          const camps = [[250, 290], [210, 240], [160, 195], [115, 255], [410, 275]];
+          const cp = camps[fidx % camps.length];
+          ax = cp[0] + (r2 - 0.5) * 32;
+          az = cp[1] + (r3 - 0.5) * 32;
+          respawnX = 330; respawnZ = 355;
+          partyId = (nation === 1 ? 9100 : 9200) + (fidx % 4);
+        } else if (i < 130) {
           role = 'pk'; zone = 'freezone_b'; level = 70 + Math.floor(r1 * 14);
-          const sq = i - 14;
-          if (sq < 9) { // Bowl Squad
-            ax = 975 + ((sq * 31) % 110);
-            az = 935 + ((sq * 47) % 100);
-          } else if (sq < 12) { // Gate patrol
-            ax = nation === 1 ? 710 + (sq - 9) * 45 : 1420 - (sq - 9) * 45;
-            az = nation === 1 ? 560 + (sq - 9) * 55 : 1240 - (sq - 9) * 55;
-          } else { // Dark Mare Farm spot
-            ax = 1755 + (sq - 12) * 18;
-            az = 320 + nation * 12;
+          const sq = i - 60;
+          if (sq < 35) { // Bowl central war
+            ax = 955 + ((sq * 31) % 140);
+            az = 915 + ((sq * 47) % 130);
+          } else if (sq < 52) { // Bridges & Gate skirmishes
+            ax = nation === 1 ? 700 + (sq - 35) * 28 : 1430 - (sq - 35) * 28;
+            az = nation === 1 ? 555 + ((sq * 19) % 160) : 1245 - ((sq * 19) % 160);
+          } else { // Farm / Cardinal / Blood Don / Dark Mare
+            ax = 1690 + ((sq - 52) * 23) % 120;
+            az = 300 + ((sq * 29) % 180);
           }
           respawnX = nation === 1 ? 615 : 1465;
           respawnZ = nation === 1 ? 625 : 1320;
-          partyId = nation === 1 ? 9001 : 9002;
-        } else if (i < 36) {
-          role = 'pk'; zone = 'freezone'; level = 55 + Math.floor(r1 * 5); // Ardream lv 55-59
-          ax = 460 + ((i - 29) * 23) % 140;
-          az = 400 + ((i - 29) * 37) % 140;
+          partyId = (nation === 1 ? 9300 : 9400) + Math.floor(sq / 8);
+        } else if (i < 155) {
+          role = 'pk'; zone = 'freezone'; level = 55 + Math.floor(r1 * 5);
+          const sq = i - 130;
+          ax = 430 + ((sq * 23) % 180);
+          az = 380 + ((sq * 37) % 180);
           respawnX = nation === 1 ? 430 : 620;
           respawnZ = nation === 1 ? 420 : 580;
-          partyId = nation === 1 ? 9003 : 9004;
-        } else if (i < 42) {
-          role = 'exp'; zone = 'eslantzone'; level = 65 + Math.floor(r1 * 15);
-          ax = nation === 1 ? 660 + (i - 36) * 14 : 180 + (i - 36) * 22;
-          az = nation === 1 ? 355 + (i - 36) * 10 : 695 + (i - 36) * 6;
+          partyId = (nation === 1 ? 9500 : 9600) + Math.floor(sq / 8);
+        } else if (i < 175) {
+          role = 'pk';
+          zone = i % 2 === 0 ? 'battlezone_b' : 'war_a';
+          level = 62 + Math.floor(r1 * 20);
+          const sq = i - 155;
+          ax = 450 + ((sq * 29) % 160);
+          az = 450 + ((sq * 41) % 160);
+          respawnX = nation === 1 ? 260 : 760;
+          respawnZ = nation === 1 ? 260 : 760;
+          partyId = (nation === 1 ? 9700 : 9750) + Math.floor(sq / 8);
+        } else if (i < 200) {
+          role = 'exp'; zone = 'eslantzone'; level = 65 + Math.floor(r1 * 18);
+          const sq = i - 175;
+          ax = (nation === 1 ? 620 : 180) + ((sq * 27) % 160);
+          az = (nation === 1 ? 320 : 660) + ((sq * 33) % 140);
           respawnX = 510; respawnZ = 560;
-          partyId = nation === 1 ? 9005 : 9006;
-        } else {
-          role = 'exp';
+          partyId = (nation === 1 ? 9800 : 9850) + Math.floor(sq / 8);
+        } else if (i < 245) {
+          role = i % 4 === 0 ? 'city' : 'exp';
           zone = nation === 1 ? 'karus2004' : 'elmo2004';
-          level = 45 + Math.floor(r1 * 20);
-          ax = nation === 1 ? 1120 + (i - 42) * 18 : 1650 + (i - 42) * 16;
-          az = nation === 1 ? 1740 + (i - 42) * 8 : 1785 + (i - 42) * 10;
+          level = 35 + Math.floor(r1 * 32);
+          const sq = i - 200;
+          ax = (nation === 1 ? 1050 : 1400) + ((sq * 37) % 280);
+          az = (nation === 1 ? 1050 : 600) + ((sq * 43) % 450);
           respawnX = nation === 1 ? 1079 : 1320;
           respawnZ = nation === 1 ? 999 : 410;
-          partyId = nation === 1 ? 9007 : 9008;
+          partyId = (nation === 1 ? 9900 : 9950) + Math.floor(sq / 8);
+        } else {
+          role = i % 2 === 0 ? 'arena' : 'exp';
+          zone = i % 2 === 0 ? 'arena' : 'dungeon_b1th';
+          level = 70 + Math.floor(r1 * 13);
+          ax = 128 + (r2 - 0.5) * 40;
+          az = 128 + (r3 - 0.5) * 40;
+          respawnX = 128; respawnZ = 128;
         }
 
-        // Assign class & race balanced per role (always ensure Priests/Warriors/Rogues/Mages in parties!)
-        const roleSlot = i % 5; // 0=Warrior, 1=Rogue/Sin, 2=Archer, 3=Mage, 4=Priest
+        const roleSlot = i % 5; // 0=Warrior, 1=Sin, 2=Archer, 3=Mage, 4=Priest
         const clsMap = [5, 7, 7, 9, 11];
         let cls = clsMap[roleSlot];
-        if (i % 13 === 0) cls = 13; // occasional Kurian!
+        if (i % 13 === 0) cls = 13;
         const bCls = baseClassFor(cls);
         let race;
         if (nation === 1) {
@@ -271,7 +351,7 @@
         const isClanLeader = i < 5;
         const maxHp = Math.round(900 + level * 52 + (bCls === 1 ? 900 : bCls === 4 ? 500 : 0));
         const maxMp = Math.round(400 + level * 28 + (bCls === 3 ? 1200 : bCls === 4 ? 900 : 0));
-        const np = role === 'pk' ? Math.round(4500 + r2 * 45000) : Math.round(400 + r2 * 6000);
+        const np = role === 'pk' ? Math.round(5000 + r2 * 65000) : Math.round(400 + r2 * 7000);
 
         bots.push({
           id,
@@ -283,8 +363,14 @@
           isArcher,
           face: Math.floor(r1 * 4),
           hair: Math.floor(r2 * 5),
+          personality: PERSONALITIES[id % PERSONALITIES.length],
+          mood: 'active',
+          stamina: 50 + Math.floor(r3 * 50),
+          restUntil: 0,
+          rivals: new Set(),
           level,
           exp: Math.floor(r3 * 500000),
+          kills: Math.floor(r1 * 45),
           zone,
           ax,
           az,
@@ -303,7 +389,6 @@
           max_mp: maxMp,
           dead: false,
           deadUntil: 0,
-          respawnShieldUntil: 0,
           stealthUntil: 0,
           potCdUntil: 0,
           atkCdUntil: 0,
@@ -324,10 +409,9 @@
           wpX: ax,
           wpZ: az,
           nextMoveAt: 0,
-          targetKind: null, // 'mob' | 'bot' | 'player'
+          targetKind: null,
           targetId: null,
           joined: false,
-          lastMvSent: '',
           seq: Date.now() + id * 10,
         });
       }
@@ -352,7 +436,7 @@
         tur: 'sat',
         bakan: null,
       });
-      const count = 4 + (b.id % 5); // 4 to 8 items per merchant
+      const count = 4 + (b.id % 5);
       for (let slot = 0; slot < count; slot++) {
         const entry = MERCHANT_CATALOG[(b.id * 3 + slot * 5) % MERCHANT_CATALOG.length];
         items.push({
@@ -372,7 +456,7 @@
 
   class GitKoBotEngine {
     constructor(opts) {
-      this.opts = opts; // { getItem, getPlayerChars, getActivePlayer, getMobsForZone, onMobDamage, emitZone, emitPgChange, emitAnnouncement, emitPvpLog, saveHook }
+      this.opts = opts;
       this.bots = buildBotRoster(opts.getItem);
       this.botById = new Map(this.bots.map((b) => [b.id, b]));
       const m = buildMerchantData(this.bots);
@@ -380,18 +464,43 @@
       this.merchantItems = m.items;
       this.activeZone = null;
       this.subscribedZones = new Set();
-      this.playerParties = new Map(); // partyId -> Set<botId> (bots that joined player's party)
+      this.playerParties = new Map();
       this.playerPartyId = null;
       this.simTimer = null;
       this.bgTimer = null;
+      this.tickStep = 0;
       this.lastTick = Date.now();
+      this.warScore = { karus: 412, elmo: 398 };
+      this.worldFeed = [
+        { ts: Date.now() - 18000, type: 'pk', text: 'xShadowBlade, Bowl merkezde EagleEyeTR oyuncusunu dusurdu! (+50 NP)' },
+        { ts: Date.now() - 42000, type: 'anvil', text: 'AnvilKrali, Raptor (+8) yukseltmesinde basarili oldu!' },
+        { ts: Date.now() - 75000, type: 'boss', text: 'Eslant parti ekibi (5 kisi) Talos bossunu kesti!' },
+      ];
+    }
+
+    pushFeed(type, text) {
+      this.worldFeed.unshift({ ts: Date.now(), type, text });
+      if (this.worldFeed.length > 20) this.worldFeed.length = 20;
+    }
+
+    getWorldStats() {
+      const byZone = {};
+      for (const b of this.bots) byZone[b.zone] = (byZone[b.zone] || 0) + 1;
+      return {
+        total: this.bots.length,
+        karus: this.bots.filter((b) => b.nation === 1).length,
+        elmo: this.bots.filter((b) => b.nation === 2).length,
+        warScore: { ...this.warScore },
+        byZone,
+        feed: this.worldFeed.slice(0, 8),
+      };
     }
 
     start() {
       if (this.simTimer) return;
       if (typeof setInterval === 'function') {
-        this.simTimer = setInterval(() => this.tickActive(), 320);
-        this.bgTimer = setInterval(() => this.tickBackground(), 4000);
+        this.simTimer = setInterval(() => this.tickActive(), 340);
+        this.bgTimer = setInterval(() => this.tickBackground(), 3500);
       }
     }
 
@@ -403,14 +512,13 @@
     onZoneSubscribed(zone) {
       this.activeZone = zone;
       this.subscribedZones.add(zone);
-      // Reset joined flag so all bots in this zone introduce themselves cleanly to the newly loaded channel
       for (const b of this.bots) {
         if (b.zone === zone) {
           b.joined = false;
           b.gearCache = null;
         }
       }
-      setTimeout(() => this.pushInitialZoneBots(zone), 350);
+      setTimeout(() => this.pushInitialZoneBots(zone), 250);
       setTimeout(() => this.refreshAllGear(), 1800);
     }
 
@@ -476,7 +584,7 @@
         don: null,
         pt: null,
         gn: b.role === 'exp' ? 1 : 0,
-        un: b.np > 25000 ? 'KareliDragon' : null,
+        un: b.np > 35000 ? 'KareliDragon' : b.np > 20000 ? 'KareliSembol' : null,
         gm: 0,
         gg: 0,
         ck: null,
@@ -531,13 +639,20 @@
     }
 
     pushInitialZoneBots(zone) {
-      for (const b of this.bots) {
-        if (b.zone !== zone) continue;
-        b.joined = true;
-        this.sendBotMeta(b, false);
-        this.sendBotPos(b, true);
-        this.sendBotHp(b);
-      }
+      const list = this.bots.filter((b) => b.zone === zone);
+      const batch = (start) => {
+        if (this.activeZone !== zone) return;
+        const end = Math.min(list.length, start + 25);
+        for (let i = start; i < end; i++) {
+          const b = list[i];
+          b.joined = true;
+          this.sendBotMeta(b, false);
+          this.sendBotPos(b, true);
+          this.sendBotHp(b);
+        }
+        if (end < list.length) setTimeout(() => batch(end), 120);
+      };
+      batch(0);
     }
 
     getAllAsCharacters() {
@@ -576,7 +691,6 @@
       });
     }
 
-    // Player clicks/buys from a bot merchant
     onPlayerBuyFromBot(botId, itemName) {
       const b = this.botById.get(Number(botId));
       if (!b || b.role !== 'merchant') return;
@@ -587,16 +701,15 @@
           'Sagolasin, yine beklerim :)',
           'Baska lazim olan varsa sorabilirsin.',
         ];
-        setTimeout(() => this.sendBotChat(b, replies[Math.floor(Math.random() * replies.length)]), 600);
+        setTimeout(() => this.sendBotChat(b, replies[Math.floor(Math.random() * replies.length)]), 550);
       }
     }
 
-    // Player sends All/Shout chat -> nearby smart bots react like real players / GTA NPCs
     onPlayerChat(text, zone, px, pz) {
       const t = String(text || '').trim().toLowerCase();
       if (!t || t.startsWith('/')) return;
       const nearby = this.bots
-        .filter((b) => b.zone === zone && !b.dead && dist(b.x, b.z, px, pz) <= 45)
+        .filter((b) => b.zone === zone && !b.dead && dist(b.x, b.z, px, pz) <= 55)
         .sort((a, b) => dist(a.x, a.z, px, pz) - dist(b.x, b.z, px, pz));
       if (!nearby.length) return;
 
@@ -605,7 +718,6 @@
       const responder = sameNation[0] || nearby[0];
       if (!responder) return;
 
-      // Buff / Heal request
       if (/\b(buff|ac|heal|can|sifa|wolf|swift|sw)\b/i.test(t)) {
         const priest = sameNation.find((b) => b.bCls === 4) || sameNation.find((b) => b.bCls === 2);
         if (priest && player) {
@@ -613,48 +725,41 @@
           setTimeout(() => {
             this.castFriendlyBuffOnPlayer(priest, player);
             this.sendBotChat(priest, priest.bCls === 4 ? 'Attim buff + heal kral kolay gelsin!' : 'Swift / Wolf attim devam!');
-          }, 700);
+          }, 600);
           return;
         }
       }
 
-      // Greeting
-      if (/\b(sa|selam|slm|merhaba|hi|hello|naber)\b/i.test(t)) {
-        const rs = ['as hg', 'aleykum selam kral', 'slm hosgeldin', 'as iyidir senden naber'];
-        setTimeout(() => this.sendBotChat(responder, rs[Math.floor(Math.random() * rs.length)]), 550 + Math.random() * 600);
-        if (nearby[1]) {
-          setTimeout(() => this.sendBotChat(nearby[1], 'as hosgeldin :)'), 1150 + Math.random() * 500);
-        }
+      if (/\b(sa|selam|slm|merhaba|hi|hello|naber|gg)\b/i.test(t)) {
+        const rs = ['as hg kral!', 'aleykum selam hosgeldin', 'slm naber ortam harika!', 'as iyi oyunlar :)'];
+        setTimeout(() => this.sendBotChat(responder, rs[Math.floor(Math.random() * rs.length)]), 500 + Math.random() * 500);
+        if (nearby[1]) setTimeout(() => this.sendBotChat(nearby[1], 'as hosgeldin bro'), 1100 + Math.random() * 450);
         return;
       }
 
-      // Party request
       if (/\b(pt|party|parti)\b/i.test(t)) {
-        const mate = sameNation[0];
+        const mate = sameNation.find((b) => b.role !== 'merchant') || sameNation[0];
         if (mate) {
-          setTimeout(() => this.sendBotChat(mate, mate.role === 'merchant' ? 'Ben pazarda oturuyorum ama sag tiklayip digerlerine pt atabilirsin!' : 'Sag tikla parti at kral gelelim hemen!'), 650);
+          setTimeout(() => this.sendBotChat(mate, mate.role === 'merchant' ? 'Ben pazarda oturuyorum ama gezenlere sag tiklayip pt atabilirsin!' : 'Sag tikla parti at kral kosarak geliyorum!'), 600);
         }
         return;
       }
 
-      // PvP / Duel
-      if (/\b(vs|duel|pk|kapıs|kapis)\b/i.test(t)) {
+      if (/\b(vs|duel|pk|kapıs|kapis|cz)\b/i.test(t)) {
         const fighter = nearby.find((b) => b.role === 'pk' || b.role === 'arena') || responder;
-        setTimeout(() => this.sendBotChat(fighter, 'Gel arenaya veya CZ Bowl\'a atalim vs!'), 650);
+        setTimeout(() => this.sendBotChat(fighter, 'Gel arenaya veya CZ Bowl\'a 70v70 kapisalim!'), 600);
         return;
       }
 
-      // Price / Trade
       if (/\b(fiyat|kac|bus|chitin|raptor|shard|pazar|ucuz)\b/i.test(t)) {
         const merch = nearby.find((b) => b.role === 'merchant') || responder;
-        setTimeout(() => this.sendBotChat(merch, 'Tabelaya tikla fiyatlara bak kral pazarlik yapariz!'), 650);
+        setTimeout(() => this.sendBotChat(merch, 'Tabelaya tikla fiyatlara bak kral, en ucuz tezgah burada!'), 600);
         return;
       }
 
-      // Generic friendly acknowledgment ~35% chance
-      if (Math.random() < 0.35) {
-        const gen = ['aynen oyle', 'kolay gelsin', 'devamke', 'fena akiyor sunucu :)'];
-        setTimeout(() => this.sendBotChat(responder, gen[Math.floor(Math.random() * gen.length)]), 800);
+      if (Math.random() < 0.4) {
+        const gen = ['aynen oyle kral', 'kolay gelsin', 'devamke', '500 bot acik dunya muthis akıyor :)'];
+        setTimeout(() => this.sendBotChat(responder, gen[Math.floor(Math.random() * gen.length)]), 750);
       }
     }
 
@@ -678,14 +783,11 @@
       });
     }
 
-    // Smart PM reply
     generatePmReply(botId, playerText) {
       const b = this.botById.get(Number(botId));
       if (!b) return null;
       const t = String(playerText || '').toLowerCase();
-      if (/nerde|nere|zone|konum/.test(t)) {
-        return `${b.zone} haritasindayim (${Math.round(b.x)}, ${Math.round(b.z)})!`;
-      }
+      if (/nerde|nere|zone|konum/.test(t)) return `${b.zone} haritasindayim (${Math.round(b.x)}, ${Math.round(b.z)})!`;
       if (/pt|party|parti|gel/.test(t)) {
         return b.role === 'merchant'
           ? 'Pazar bozmak istemiyorum knk ama PK/EXP tayfadan birine pt at direkt kabul eder.'
@@ -696,27 +798,23 @@
           ? `Tezgahim (${Math.round(b.x)}, ${Math.round(b.z)}) Moradon merkezde, ustumdeki tabelaya tikla alabilirsin.`
           : 'Moradon merkezdeki pazarci botlarda +7/+8 itemler ve BUS var oraya bak.';
       }
-      if (/vs|pk|kapis/.test(t)) {
-        return 'Moradon Arena veya CZ Bowl\'a gel bekliyorum!';
-      }
+      if (/vs|pk|kapis/.test(t)) return 'Moradon Arena veya CZ Bowl\'a gel bekliyorum!';
       const roleMsg = {
         merchant: 'Moradon pazarda bekliyorum, lazim bir sey varsa soyle.',
-        anvil: 'Anvil basindayim sansima +7 deniyorum dua et!',
+        anvil: 'Anvil basindayim sansima +8 deniyorum dua et!',
         exp: `${b.zone} slotunda exp kasiyoruz, ortam sahane.`,
         pk: `${b.zone} haritasinda PK atiyoruz, karsi irki kovaliyoruz!`,
         arena: 'Moradon arenada antrenman yapiyorum.',
-        city: 'Moradon\'da dolasiyorum, yeni gelenlere yardimci oluyorum.',
+        city: 'Moradon sokaklarinda geziyorum, selamlar!',
       };
       return roleMsg[b.role] || 'Selam! Oyuna hos geldin.';
     }
 
-    // Handle player attacking a bot in PvP / Arena
-    handlePlayerPvpHit(attacker, botId, baseDamage, skillObj = null) {
+    handlePlayerPvpHit(attacker, botId, baseDamage) {
       const b = this.botById.get(Number(botId));
       if (!b) return { ok: false, reason: 'Target not found' };
       if (b.dead) return { ok: false, reason: 'ölü' };
 
-      // Check PvP permission: PvP zones (opposite nation) OR Moradon Arena / Arena map
       const z = b.zone;
       const inPvpZone = ['freezone', 'freezone_a', 'freezone_b', 'freezone_c', 'war_a', 'battlezone', 'battlezone_b', 'battlezone_c', 'clanfight', 'clanfight_b', 'clanfight_c'].includes(z);
       const inMoradonArena = z === 'moradon' && b.x > 684 && b.x < 735 && ((b.z > 440 && b.z < 491) || (b.z > 360 && b.z < 411));
@@ -733,17 +831,17 @@
       b.hp = Math.max(0, b.hp - dmg);
       b.targetKind = 'player';
       b.targetId = attacker.id;
+      b.rivals.add(attacker.id);
       b.stealthUntil = 0;
 
-      // GTA-style immediate reaction from bot
       const now = Date.now();
       if (!miss && now > b.chatCdUntil) {
-        b.chatCdUntil = now + 7000;
+        b.chatCdUntil = now + 6500;
         if (b.hp > 0) {
           const reacts = b.hp < b.max_hp * 0.3
-            ? ['Aga vurma canim kalmadi!', 'Pot yetismiyor help!', 'Kaciyorum ama donecem!']
+            ? ['Aga vurma canim kalmadi!', 'Pot yetismiyor help!', 'Kaciyorum ama intikamimi alacam!']
             : ['Oooo daldi, gel bakalim!', 'Iyi vurdun ama simdi sira bende!', 'Kacma 1v1!'];
-          setTimeout(() => this.sendBotChat(b, reacts[Math.floor(Math.random() * reacts.length)]), 250);
+          setTimeout(() => this.sendBotChat(b, reacts[Math.floor(Math.random() * reacts.length)]), 240);
         }
       }
 
@@ -758,13 +856,14 @@
           npLoss = Math.min(b.np, 25);
           b.np -= npLoss;
           attacker.ulus_puani = (Number(attacker.ulus_puani) || 0) + npGain;
+          if (Number(attacker.nation) === 1) this.warScore.karus++; else this.warScore.elmo++;
+          this.pushFeed('pk', `${attacker.name}, ${b.name} botunu (${b.zone}) dusurdu!`);
           this.opts.saveHook();
         }
         this.opts.emitZone(b.zone, 'anim', { id: String(b.id), n: 'dead', h: 1 });
         this.sendBotHp(b);
       } else {
         this.sendBotHp(b);
-        // Smart pot check
         if (b.hp < b.max_hp * 0.55 && now > b.potCdUntil) {
           b.potCdUntil = now + 2200;
           b.hp = Math.min(b.max_hp, b.hp + 720);
@@ -786,11 +885,11 @@
       };
     }
 
-    // Active zone simulation tick (~320ms)
     tickActive() {
       const now = Date.now();
-      const dt = Math.min(0.6, Math.max(0.05, (now - this.lastTick) / 1000));
+      const dt = Math.min(0.65, Math.max(0.05, (now - this.lastTick) / 1000));
       this.lastTick = now;
+      this.tickStep = (this.tickStep + 1) % 4;
 
       const z = this.activeZone;
       if (!z || !this.subscribedZones.has(z)) return;
@@ -806,7 +905,8 @@
       const isMoradon = z === 'moradon' || z === 'moradon_xmas';
       const mobs = (this.opts.getMobsForZone(z) || []).filter((m) => m.hp > 0);
 
-      for (const b of zoneBots) {
+      for (let bi = 0; bi < zoneBots.length; bi++) {
+        const b = zoneBots[bi];
         if (!b.joined) {
           b.joined = true;
           this.sendBotMeta(b, false);
@@ -814,92 +914,100 @@
           this.sendBotHp(b);
         }
 
-        // Death & Respawn cycle
+        const pDistFromBot = dist(b.x, b.z, px, pz);
+        // Far bots (> 95m) stagger updates every 4th tick (~1.3s) so 500-bot engine stays 60 FPS
+        const isNear = pDistFromBot <= 95 || this.isBotWithPlayer(b);
+        if (!isNear && (bi % 4) !== this.tickStep) continue;
+
         if (b.dead) {
           if (now >= b.deadUntil) {
             b.dead = false;
             b.hp = b.max_hp;
             b.mp = b.max_mp;
-            b.x = b.respawnX + (Math.random() - 0.5) * 10;
-            b.z = b.respawnZ + (Math.random() - 0.5) * 10;
+            b.x = b.respawnX + (Math.random() - 0.5) * 12;
+            b.z = b.respawnZ + (Math.random() - 0.5) * 12;
             b.vx = 0; b.vz = 0;
             b.clip = 'breath';
             b.targetKind = null; b.targetId = null;
             this.opts.emitZone(b.zone, 'anim', { id: String(b.id), n: 'stopx' });
             this.sendBotPos(b, true);
             this.sendBotHp(b);
-            if (now > b.chatCdUntil) {
-              b.chatCdUntil = now + 9000;
+            if (now > b.chatCdUntil && Math.random() < 0.25) {
+              b.chatCdUntil = now + 12000;
               this.sendBotChat(b, b.role === 'pk' ? 'Town dustum bufflayip donuyorum!' : 'Kalktim devam!');
             }
           }
           continue;
         }
 
-        // Merchant stays seated unless interacting
         if (b.role === 'merchant') {
           b.clip = 'sit_breath';
           b.vx = 0; b.vz = 0;
-          if (Math.random() < 0.012 && now > b.chatCdUntil) {
-            b.chatCdUntil = now + 22000;
-            const shout = Math.random() < 0.55;
-            this.sendBotChat(b, IDLE_CHATS.merchant[Math.floor(Math.random() * IDLE_CHATS.merchant.length)], shout);
+          if (isNear && Math.random() < 0.009 && now > b.chatCdUntil) {
+            b.chatCdUntil = now + 26000;
+            this.sendBotChat(b, IDLE_CHATS.merchant[Math.floor(Math.random() * IDLE_CHATS.merchant.length)], Math.random() < 0.45);
           }
-          if (Math.random() < 0.08) this.sendBotPos(b, false);
+          if (isNear && Math.random() < 0.05) this.sendBotPos(b, false);
           continue;
         }
 
-        // Self-pot if injured
+        // GTA6-style resting & stamina break in safe/city zones
+        if (b.role === 'city' && now < b.restUntil) {
+          b.vx = 0; b.vz = 0; b.clip = 'sit_breath';
+          b.hp = Math.min(b.max_hp, b.hp + 20);
+          if (Math.random() < 0.15) this.sendBotPos(b, false);
+          continue;
+        }
+
         if (b.hp < b.max_hp * 0.55 && now > b.potCdUntil) {
           b.potCdUntil = now + 2600;
-          b.hp = Math.min(b.max_hp, b.hp + Math.round(b.max_hp * 0.25));
-          this.opts.emitZone(b.zone, 'fx', { k: 'b', id: 10001, om: 800, b: 0.65 });
+          b.hp = Math.min(b.max_hp, b.hp + Math.round(b.max_hp * 0.28));
+          if (isNear) this.opts.emitZone(b.zone, 'fx', { k: 'b', id: 10001, om: 800, b: 0.65 });
           this.sendBotHp(b);
         }
 
-        // Priest bot AI: heal wounded party bots OR friendly player!
+        // Smart Priest / Protector AI: heal injured party bots OR injured friendly player!
         if (b.bCls === 4 && now > b.healCdUntil) {
           const ally = zoneBots.find((o) => !o.dead && o.nation === b.nation && o.hp < o.max_hp * 0.72 && dist(b.x, b.z, o.x, o.z) <= 24);
-          const pMate = player && !pDead && Number(player.nation) === b.nation && (this.isBotWithPlayer(b) || dist(b.x, b.z, px, pz) < 18) && (player.hp || 0) < (player.max_hp || 1000) * 0.78;
+          const pMate = player && !pDead && Number(player.nation) === b.nation && (this.isBotWithPlayer(b) || (pDistFromBot < 20 && b.personality === 'friendly')) && (player.hp || 0) < (player.max_hp || 1000) * 0.78;
           if (pMate) {
-            b.healCdUntil = now + 3000;
+            b.healCdUntil = now + 3200;
             this.castFriendlyBuffOnPlayer(b, player);
           } else if (ally) {
-            b.healCdUntil = now + 2800;
+            b.healCdUntil = now + 2900;
             ally.hp = Math.min(ally.max_hp, ally.hp + Math.round(ally.max_hp * 0.35));
-            this.opts.emitZone(b.zone, 'anim', { id: String(b.id), n: 'spell', h: 0 });
-            this.opts.emitZone(b.zone, 'fx', { k: 'o', id: 10011, o: String(ally.id), b: 0.85, e: 2 });
+            if (isNear) {
+              this.opts.emitZone(b.zone, 'anim', { id: String(b.id), n: 'spell', h: 0 });
+              this.opts.emitZone(b.zone, 'fx', { k: 'o', id: 10011, o: String(ally.id), b: 0.85, e: 2 });
+            }
             this.sendBotHp(ally);
           }
         }
 
-        // Party follow: if bot is in player's party on the same zone, assist & stick near player
         if (this.isBotWithPlayer(b) && player) {
-          if (dist(b.x, b.z, px, pz) > 12) {
+          if (pDistFromBot > 12) {
             this.moveTowards(b, px + Math.cos(b.id) * 3.5, pz + Math.sin(b.id) * 3.5, 6.2, dt);
           } else {
-            // Help attack nearest hostile mob near player
             const nearMob = mobs.find((m) => dist(px, pz, m.x, m.z) <= 18);
-            if (nearMob) this.fightMob(b, nearMob, dt, now);
-            else this.idleStep(b, dt);
+            if (nearMob) this.fightMob(b, nearMob, dt, now, isNear);
+            else this.idleStep(b);
           }
           continue;
         }
 
-        // Anvil upgrader AI
         if (b.role === 'anvil') {
           const dAnv = dist(b.x, b.z, 305, 353);
-          if (dAnv > 5.5) {
-            this.moveTowards(b, 305 + (b.id % 3 - 1) * 2.2, 353 + ((b.id + 1) % 3 - 1) * 2.2, 4.4, dt);
+          if (dAnv > 6.5) {
+            this.moveTowards(b, 305 + (b.id % 3 - 1) * 2.4, 353 + ((b.id + 1) % 3 - 1) * 2.4, 4.4, dt);
           } else {
             b.vx = 0; b.vz = 0; b.clip = 'breath';
             b.yaw = Math.atan2(305 - b.x, 353 - b.z);
             if (now > b.nextMoveAt) {
-              b.nextMoveAt = now + 9000 + Math.random() * 14000;
-              const pass = Math.random() < 0.62;
+              b.nextMoveAt = now + 11000 + Math.random() * 16000;
+              const pass = Math.random() < 0.6;
               this.opts.emitZone(b.zone, 'fx', { k: 'ors', id: pass ? 10100 : 10101, x: 305, y: b.y + 1.2, z: 353 });
-              if (Math.random() < 0.45) {
-                const itNames = ['Raptor (+7)', 'Shard (+7)', 'Chitin Armor Pauldron (+7)', 'Iron Impact (+7)', 'Elixir Staff (+7)'];
+              if (Math.random() < 0.28) {
+                const itNames = ['Raptor (+7)', 'Shard (+7)', 'Chitin Armor Pauldron (+7)', 'Iron Impact (+7)', 'Elixir Staff (+7)', 'Hell Breaker (+7)'];
                 const itemN = itNames[Math.floor(Math.random() * itNames.length)];
                 this.opts.emitAnnouncement({
                   tur: pass ? 'yuk_gecti' : 'yuk_yandi',
@@ -908,75 +1016,72 @@
                   text: itemN,
                   item_num: 156210007,
                 });
-                this.sendBotChat(b, pass ? `Gecti beee ${itemN}!!` : 'Off yine yandi anvil :(');
+                this.pushFeed('anvil', `${b.name}, ${itemN} basmada ${pass ? 'basarili oldu' : 'esyasini yakti'}!`);
+                if (isNear) this.sendBotChat(b, pass ? `Gecti beee ${itemN}!!` : 'Off yine yandi anvil :(');
               }
             }
-            this.sendBotPos(b, false);
+            if (Math.random() < 0.25) this.sendBotPos(b, false);
           }
           continue;
         }
 
-        // PK & Arena Combat AI
         if (b.role === 'pk' || b.role === 'arena') {
           const canPvpBot = (other) => {
             if (other.id === b.id || other.dead) return false;
-            if (b.role === 'arena') {
-              return other.role === 'arena' && dist(b.x, b.z, other.x, other.z) < 40;
-            }
-            return isPvpZone && other.nation !== b.nation && dist(b.x, b.z, other.x, other.z) < 46;
+            if (b.role === 'arena') return other.role === 'arena' && dist(b.x, b.z, other.x, other.z) < 42;
+            return isPvpZone && other.nation !== b.nation && dist(b.x, b.z, other.x, other.z) < 48;
           };
-
           const canAttackPlayer = () => {
             if (!player || pDead || !g.__ko?.player) return false;
             if (b.role === 'arena') {
               const pInArena = px > 684 && px < 735 && ((pz > 440 && pz < 491) || (pz > 360 && pz < 411));
-              return pInArena && dist(b.x, b.z, px, pz) < 35;
+              return pInArena && pDistFromBot < 36;
             }
-            return isPvpZone && Number(player.nation) !== b.nation && dist(b.x, b.z, px, pz) < 36;
+            return isPvpZone && Number(player.nation) !== b.nation && pDistFromBot < 38;
           };
 
-          // Pick target: prioritize aggro player -> enemy player -> enemy bot
+          // Tactical retreat if critically injured in open world & aggressive bot not cornered
+          if (b.hp < b.max_hp * 0.22 && b.personality === 'tactical') {
+            this.moveTowards(b, b.respawnX, b.respawnZ, 6.8, dt);
+            continue;
+          }
+
           let enemyBot = null, bestD = 999;
           for (const other of zoneBots) {
             if (!canPvpBot(other)) continue;
             const d = dist(b.x, b.z, other.x, other.z);
             if (d < bestD) { bestD = d; enemyBot = other; }
           }
-
-          const pAggro = b.targetKind === 'player' && canAttackPlayer();
-          const pDist = canAttackPlayer() ? dist(b.x, b.z, px, pz) : 999;
-
-          if (pAggro || (pDist < bestD && pDist < 30)) {
+          const pAggro = (b.targetKind === 'player' || (player && b.rivals.has(player.id))) && canAttackPlayer();
+          if (pAggro || (canAttackPlayer() && pDistFromBot < bestD && pDistFromBot < 32)) {
             this.fightPlayer(b, player, px, pz, dt, now, isPvpZone);
             continue;
           }
           if (enemyBot) {
-            this.fightEnemyBot(b, enemyBot, dt, now, isPvpZone);
+            this.fightEnemyBot(b, enemyBot, dt, now, isPvpZone, isNear);
             continue;
           }
         }
 
-        // EXP Party Bot AI
         if (b.role === 'exp' && mobs.length) {
           let bestMob = null, bestD = 999;
           for (const m of mobs) {
             const d = dist(b.x, b.z, m.x, m.z);
-            if (d < 55 && d < bestD) { bestD = d; bestMob = m; }
+            if (d < 60 && d < bestD) { bestD = d; bestMob = m; }
           }
           if (bestMob) {
-            this.fightMob(b, bestMob, dt, now);
+            this.fightMob(b, bestMob, dt, now, isNear);
             continue;
           }
         }
 
-        // Smart City Roamer / Patrol AI
-        this.roamStep(b, dt, now, isMoradon);
+        this.roamStep(b, dt, now, isMoradon, isNear);
       }
     }
 
     moveTowards(b, tx, tz, speed, dt) {
       const dx = tx - b.x, dz = tz - b.z, d = Math.hypot(dx, dz);
-      if (d < 0.35) {
+      if (d < 0.4) {
         b.vx = 0; b.vz = 0; b.clip = 'breath';
         this.sendBotPos(b, false);
         return true;
@@ -992,29 +1097,34 @@
       return false;
     }
 
-    idleStep(b, dt) {
+    idleStep(b) {
       b.vx = 0; b.vz = 0; b.clip = 'breath';
       this.sendBotPos(b, false);
     }
 
-    roamStep(b, dt, now, isMoradon) {
-      if (now > b.nextMoveAt || dist(b.x, b.z, b.wpX, b.wpZ) < 1.2) {
-        b.nextMoveAt = now + 3500 + Math.random() * 5500;
+    roamStep(b, dt, now, isMoradon, isNear) {
+      if (now > b.nextMoveAt || dist(b.x, b.z, b.wpX, b.wpZ) < 1.3) {
+        if (isMoradon && b.role === 'city' && Math.random() < 0.22) {
+          b.restUntil = now + 5000 + Math.random() * 5000;
+          b.nextMoveAt = b.restUntil + 4000;
+          return;
+        }
+        b.nextMoveAt = now + 3800 + Math.random() * 5500;
         if (isMoradon && b.role === 'city') {
-          const spots = [[309, 398], [319, 431], [368, 424], [338, 318], [305, 353], [350, 380]];
+          const spots = [[309, 398], [319, 431], [368, 424], [338, 318], [305, 353], [350, 380], [285, 340], [345, 445]];
           const s = spots[Math.floor(Math.random() * spots.length)];
-          b.wpX = s[0] + (Math.random() - 0.5) * 8;
-          b.wpZ = s[1] + (Math.random() - 0.5) * 8;
+          b.wpX = s[0] + (Math.random() - 0.5) * 10;
+          b.wpZ = s[1] + (Math.random() - 0.5) * 10;
         } else {
-          const r = b.role === 'pk' ? 35 : 18;
+          const r = b.role === 'pk' ? 42 : 22;
           b.wpX = b.ax + (Math.random() - 0.5) * r * 2;
           b.wpZ = b.az + (Math.random() - 0.5) * r * 2;
         }
       }
-      const speed = b.role === 'pk' ? 6.0 : 3.2;
+      const speed = b.role === 'pk' ? 6.2 : 3.2;
       this.moveTowards(b, b.wpX, b.wpZ, speed, dt);
-      if (Math.random() < 0.008 && now > b.chatCdUntil) {
-        b.chatCdUntil = now + 24000;
+      if (isNear && Math.random() < 0.006 && now > b.chatCdUntil) {
+        b.chatCdUntil = now + 26000;
         const pool = IDLE_CHATS[b.role] || IDLE_CHATS.city;
         this.sendBotChat(b, pool[Math.floor(Math.random() * pool.length)]);
       }
@@ -1024,7 +1134,7 @@
       return b.bCls === 3 ? 17 : b.isArcher ? 19 : 3.2;
     }
 
-    fightMob(b, mob, dt, now) {
+    fightMob(b, mob, dt, now, isNear = true) {
       const range = this.attackRange(b);
       const d = dist(b.x, b.z, mob.x, mob.z);
       if (d > range) {
@@ -1038,29 +1148,29 @@
       b.atkCdUntil = now + (b.bCls === 3 ? 1800 : 1300);
 
       const dmg = Math.round(45 + b.level * 5.2 + Math.random() * 60);
-      this.opts.emitZone(b.zone, 'anim', { id: String(b.id), n: b.bCls === 3 ? 'spell' : 'attack', h: 0 });
-      if (b.bCls === 3) {
-        this.opts.emitZone(b.zone, 'fx', { k: 'z', id: 10042, x: mob.x, y: b.y + 0.1, z: mob.z, m: mob.id, b: 0.9 });
+      if (isNear) {
+        this.opts.emitZone(b.zone, 'anim', { id: String(b.id), n: b.bCls === 3 ? 'spell' : 'attack', h: 0 });
+        if (b.bCls === 3) {
+          this.opts.emitZone(b.zone, 'fx', { k: 'z', id: 10042, x: mob.x, y: b.y + 0.1, z: mob.z, m: mob.id, b: 0.9 });
+        }
       }
       this.opts.onMobDamage(b, mob, dmg);
     }
 
-    fightEnemyBot(b, target, dt, now, isPvpZone) {
+    fightEnemyBot(b, target, dt, now, isPvpZone, isNear = true) {
       const range = this.attackRange(b);
       const d = dist(b.x, b.z, target.x, target.z);
 
-      // Assassin Stealth ambush
       if (b.bCls === 2 && !b.isArcher && d > 12 && d < 28 && now > b.stealthUntil + 12000 && Math.random() < 0.35) {
         b.stealthUntil = now + 5000;
-        this.opts.emitZone(b.zone, 'fx', { k: 'gz', v: 1, s: 5, from: String(b.id) });
+        if (isNear) this.opts.emitZone(b.zone, 'fx', { k: 'gz', v: 1, s: 5, from: String(b.id) });
       }
 
       if (d > range) {
         this.moveTowards(b, target.x, target.z, 6.6, dt);
         return;
       }
-      // Kite slightly if ranged & melee enemy right on top
-      if ((b.bCls === 3 || b.isArcher) && d < 5.5 && Math.random() < 0.5) {
+      if ((b.bCls === 3 || b.isArcher) && d < 5.5 && Math.random() < 0.45) {
         const awayX = b.x - (target.x - b.x) / Math.max(0.5, d) * 8;
         const awayZ = b.z - (target.z - b.z) / Math.max(0.5, d) * 8;
         this.moveTowards(b, awayX, awayZ, 6.2, dt);
@@ -1075,7 +1185,7 @@
 
       if (b.stealthUntil > now) {
         b.stealthUntil = 0;
-        this.opts.emitZone(b.zone, 'fx', { k: 'gz', v: 0, s: 0, from: String(b.id) });
+        if (isNear) this.opts.emitZone(b.zone, 'fx', { k: 'gz', v: 0, s: 0, from: String(b.id) });
       }
 
       const miss = Math.random() < 0.12;
@@ -1084,11 +1194,10 @@
       target.targetKind = 'bot';
       target.targetId = b.id;
 
-      this.opts.emitZone(b.zone, 'anim', { id: String(b.id), n: b.bCls === 3 ? 'spell' : 'attack', h: 0 });
-      if (b.bCls === 3 && !miss) {
-        this.opts.emitZone(b.zone, 'fx', { k: 'o', id: 10042, o: String(target.id), b: 0.75, e: 1.8 });
-      } else if (!miss) {
-        this.opts.emitZone(b.zone, 'fx', { k: 'o', id: 10031, o: String(target.id), b: 0.5, e: 1.2 });
+      if (isNear) {
+        this.opts.emitZone(b.zone, 'anim', { id: String(b.id), n: b.bCls === 3 ? 'spell' : 'attack', h: 0 });
+        if (b.bCls === 3 && !miss) this.opts.emitZone(b.zone, 'fx', { k: 'o', id: 10042, o: String(target.id), b: 0.75, e: 1.8 });
+        else if (!miss) this.opts.emitZone(b.zone, 'fx', { k: 'o', id: 10031, o: String(target.id), b: 0.5, e: 1.2 });
       }
 
       if (target.hp <= 0) {
@@ -1098,27 +1207,32 @@
         target.vx = 0; target.vz = 0;
         if (isPvpZone) {
           b.np += 50;
+          b.kills++;
           target.np = Math.max(0, target.np - 25);
+          if (b.nation === 1) this.warScore.karus++; else this.warScore.elmo++;
+          if (Math.random() < 0.25) this.pushFeed('pk', `${b.name}, ${target.name} oyuncusunu ${b.zone} haritasinda kesti!`);
         }
         this.opts.emitZone(b.zone, 'anim', { id: String(target.id), n: 'dead', h: 1 });
-        if (Math.random() < 0.45 && now > b.chatCdUntil) {
-          b.chatCdUntil = now + 8000;
+        if (isNear && Math.random() < 0.35 && now > b.chatCdUntil) {
+          b.chatCdUntil = now + 9000;
           this.sendBotChat(b, isPvpZone ? `${target.name} dustu, +50 NP!` : 'gg wp!');
         }
       }
 
-      this.opts.emitZone(b.zone, 'pvp', {
-        from: String(b.id),
-        hedef: String(target.id),
-        damage: dmg,
-        miss,
-        hp: target.hp,
-        max_hp: target.max_hp,
-        dead: target.dead,
-        ad: b.name,
-        an: b.nation,
-        npk: isPvpZone && target.dead ? 25 : 0,
-      });
+      if (isNear) {
+        this.opts.emitZone(b.zone, 'pvp', {
+          from: String(b.id),
+          hedef: String(target.id),
+          damage: dmg,
+          miss,
+          hp: target.hp,
+          max_hp: target.max_hp,
+          dead: target.dead,
+          ad: b.name,
+          an: b.nation,
+          npk: isPvpZone && target.dead ? 25 : 0,
+        });
+      }
       this.sendBotHp(target);
     }
 
@@ -1141,14 +1255,15 @@
       if (player.hp <= 0) player.dead = true;
       if (isPvpZone && player.dead) {
         b.np += 50;
+        b.kills++;
         player.ulus_puani = Math.max(0, (Number(player.ulus_puani) || 0) - 25);
+        if (b.nation === 1) this.warScore.karus++; else this.warScore.elmo++;
+        this.pushFeed('pk', `${b.name}, ${player.name} karakterini ${b.zone} haritasinda yendi!`);
       }
       this.opts.saveHook();
 
       this.opts.emitZone(b.zone, 'anim', { id: String(b.id), n: b.bCls === 3 ? 'spell' : 'attack', h: 0 });
-      if (!miss) {
-        this.opts.emitZone(b.zone, 'fx', { k: 'o', id: b.bCls === 3 ? 10042 : 10031, o: String(player.id), b: 0.6, e: 1.4 });
-      }
+      if (!miss) this.opts.emitZone(b.zone, 'fx', { k: 'o', id: b.bCls === 3 ? 10042 : 10031, o: String(player.id), b: 0.6, e: 1.4 });
       this.opts.emitZone(b.zone, 'pvp', {
         from: String(b.id),
         hedef: String(player.id),
@@ -1167,26 +1282,32 @@
       }
     }
 
-    // Background world progression for non-active zones (keeps rankings & NP alive)
     tickBackground() {
+      let pkFlip = false;
       for (const b of this.bots) {
         if (b.zone === this.activeZone) continue;
         if (b.role === 'exp') {
-          b.exp += 850 + Math.floor(Math.random() * 1400);
+          b.exp += 900 + Math.floor(Math.random() * 1500);
           if (b.exp > 300000 && b.level < 83) { b.level++; b.exp = 0; }
-        } else if (b.role === 'pk' && Math.random() < 0.25) {
-          b.np = Math.max(100, b.np + (Math.random() < 0.6 ? 50 : -25));
+        } else if (b.role === 'pk' && Math.random() < 0.28) {
+          const win = Math.random() < 0.58;
+          b.np = Math.max(100, b.np + (win ? 50 : -25));
+          if (win) {
+            b.kills++;
+            if (b.nation === 1) this.warScore.karus++; else this.warScore.elmo++;
+            if (!pkFlip && Math.random() < 0.08) {
+              pkFlip = true;
+              this.pushFeed('pk', `${b.name} (${b.zone}) rakip ekipten bir kisiyi daha dusurdu! (NP: ${b.np.toLocaleString('tr-TR')})`);
+            }
+          }
         }
       }
     }
 
-    // Party helpers so the player can invite bots cleanly
     inviteBot(playerChar, botId) {
       const b = this.botById.get(Number(botId));
       if (!b) return { ok: false, reason: 'Bot not found.' };
-      if (Number(b.nation) !== Number(playerChar.nation)) {
-        return { ok: false, reason: 'You cannot invite a player of the opposite nation.' };
-      }
+      if (Number(b.nation) !== Number(playerChar.nation)) return { ok: false, reason: 'You cannot invite a player of the opposite nation.' };
       if (b.role === 'merchant') {
         setTimeout(() => this.sendBotChat(b, 'Pazarda bekliyorum kral pt giremem kusura bakma!'), 500);
         return { ok: false, reason: `${b.name} is busy with a merchant stall.` };
@@ -1201,8 +1322,7 @@
     }
 
     isBotWithPlayer(b) {
-      if (!this.playerPartyId) return false;
-      return this.playerParties.get(this.playerPartyId)?.has(b.id) || false;
+      return !!(this.playerPartyId && this.playerParties.get(this.playerPartyId)?.has(b.id));
     }
 
     leavePlayerParty(botId = null) {

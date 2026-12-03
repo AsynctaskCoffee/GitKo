@@ -23,6 +23,7 @@ export async function loadObjects(base, renderer, onProgress = () => {}) {
   const alphaTest = new Set(meta.groups.filter((g) => g.tex >= 0 && !(g.flags & RF.ALPHA)).map((g) => g.tex));
   let done = 0;
   onProgress(`Dokular hazırlanıyor (0/${meta.textures.length})…`);
+  const maxAniso = Math.min(16, renderer?.capabilities?.getMaxAnisotropy?.() || 8);
   const textures = await Promise.all(meta.textures.map(async (t, i) => {
     const [off, len] = t.top, top = new Uint8Array(texBuf, off, len);
     let tex;
@@ -43,7 +44,7 @@ export async function loadObjects(base, renderer, onProgress = () => {}) {
     tex.flipY = false;                       // D3D UV başlangıcı sol üst
     tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
     tex.colorSpace = THREE.SRGBColorSpace;
-    tex.anisotropy = 8;
+    tex.anisotropy = maxAniso;
     tex.name = t.name || '';
     tex.needsUpdate = true;
     if (++done % 40 === 0) onProgress(`Dokular hazırlanıyor (${done}/${meta.textures.length})…`);
@@ -73,18 +74,19 @@ export async function loadObjects(base, renderer, onProgress = () => {}) {
     const color = new THREE.Color().setRGB(Math.min(1, gm.diffuse[0]), Math.min(1, gm.diffuse[1]), Math.min(1, gm.diffuse[2]), THREE.SRGBColorSpace);
     const params = { map, color, side: f & RF.DOUBLE ? THREE.DoubleSide : THREE.FrontSide, fog: !(f & RF.NOFOG) };
     if (f & RF.ALPHA) {
-      // KO CN3SPart / N3AlphaPrimitiveManager: alfa karışımlı parça da Z yazar (yalnız RF_NOTZWRITE yazmaz); şeffaf texeller atılır (ALPHATEST).
-      // Önceden hepsi depthWrite kapalıydı → InstancedMesh örnekleri arası sıralama yapılamadığından uzak kubbe / ağaç yakındakinin önüne çiziliyordu (Moradon "yırtılma").
-      params.transparent = true; params.depthWrite = !(f & RF.NOZWRITE) && gm.dst !== 2; if (params.depthWrite) params.alphaTest = 0.04;   // ek karışımlı (ONE) ışıma kartları Z yazmaz: siyah kenarları arkadaki saydamları örtmesin
-      const src = BLEND[gm.src], dst = BLEND[gm.dst];
-      if (gm.src === 5 && gm.dst === 6) params.blending = THREE.NormalBlending;
-      // ağaç yaprak / dal kartları (ör. Moradon 2017 yılbaşı ağacı k_tree_2017_*): KO'da alfa karışımı + ALPHATEST + z yazımı.
-      // z yazımı kapalıyken dallar rastgele sırayla üst üste binip "yırtık", soluk görünüyordu → kesik (alphaTest) + derinlik yazımı
-      if (texMeta?.alpha && /tree|leap|leaf|branch|bush|grass|fern|pine/i.test(texMeta.name)) { params.depthWrite = true; params.alphaTest = 0.35; }
-      else if (src !== undefined && dst !== undefined) { params.blending = THREE.CustomBlending; params.blendSrc = src; params.blendDst = dst; }
+      const cutout = texMeta?.alpha && gm.src === 5 && gm.dst === 6 && !(f & RF.NOZWRITE);
+      if (cutout || (texMeta?.alpha && /tree|leap|leaf|branch|bush|grass|fern|pine|fence|rail|ivy|vine|flag|banner|curtain/i.test(texMeta.name || ''))) {
+        params.transparent = false; params.depthWrite = true; params.alphaTest = 0.35;
+        params.alphaToCoverage = !!renderer?.capabilities?.samples;
+      } else {
+        params.transparent = true; params.depthWrite = false;
+        const src = BLEND[gm.src], dst = BLEND[gm.dst];
+        if (gm.src === 5 && gm.dst === 6) params.blending = THREE.NormalBlending;
+        else if (src !== undefined && dst !== undefined) { params.blending = THREE.CustomBlending; params.blendSrc = src; params.blendDst = dst; }
+      }
     } else if (texMeta?.alpha) {
-      params.alphaTest = 0.25;               // orijinal: ALPHATEST GREATER 0
-      params.alphaToCoverage = true;         // MSAA ile yaprak/çit kenarlarında piksel tırtığı olmaz
+      params.alphaTest = 0.28;               // orijinal: ALPHATEST GREATER 0
+      params.alphaToCoverage = !!renderer?.capabilities?.samples;
     }
     const mat = f & RF.NOLIGHT ? new THREE.MeshBasicMaterial(params) : new THREE.MeshLambertMaterial(params);
     if (f & RF.WINDY) addWind(mat, windUniform);
@@ -128,7 +130,7 @@ export async function loadObjects(base, renderer, onProgress = () => {}) {
   // Kamera 16 m'den fazla yer değiştirince yeniden hesaplanır.
   const last = new THREE.Vector3(1e9, 0, 0);
   const cull = (camLocal, dist, far = dist) => {
-    if (last.distanceToSquared(camLocal) < 256) return;
+    if (last.distanceToSquared(camLocal) < 64) return;
     last.copy(camLocal);
     let vis = 0;
     for (const b of batches) {

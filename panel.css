@@ -245,5 +245,48 @@ input.oy-uz { width: 100%; min-width: 150px; height: 20px; padding: 0 3px; backg
 @keyframes bn-nefes { from { transform: scale(1.015) translate3d(-.25%, 0, 0); } to { transform: scale(1.055) translate3d(.35%, -.35%, 0); } }
 @keyframes bn-bulut { from { transform: translate3d(-12%, 0, 0); } to { transform: translate3d(20%, 0, 0); } }
 @keyframes bn-isik { from { opacity: .45; transform: scale(.93); } to { opacity: 1; transform: scale(1.13); } }
+/* GitKo Modern Dark-Gold MMORPG Portal Stilleri — Açık Dünya Live HUD & Full Responsive */
+.gk-hero { position: relative; margin: 2px 0 14px; padding: 18px 20px; border-radius: 10px;
+  background: radial-gradient(circle at 85% 20%, rgba(255,180,60,.22), transparent 55%), linear-gradient(135deg, #1b120c, #2f1a0d 55%, #160e09);
+  border: 1px solid #c79a2e; box-shadow: 0 10px 26px rgba(0,0,0,.38), inset 0 1px 0 rgba(255,228,150,.3); color: #f6e7c8; overflow: hidden; }
+.gk-hero-badge { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 99px; font: bold 10px 'Segoe UI', Verdana, sans-serif;
+  letter-spacing: .08em; text-transform: uppercase; background: rgba(255,205,90,.15); color: #ffd97a; border: 1px solid rgba(255,205,90,.35); margin-bottom: 8px; }
+.gk-dot { width: 7px; height: 7px; border-radius: 50%; background: #46ff78; box-shadow: 0 0 8px #46ff78; animation: gk-pulse 1.5s infinite; }
+@keyframes gk-pulse { 0%, 100% { transform: scale(1); opacity: 1; } 50% { transform: scale(1.35); opacity: .65; } }
+.gk-hero h1 { margin: 0 0 6px; font: bold 22px/1.2 Georgia, serif; color: #ffe7a8; text-shadow: 0 2px 8px rgba(0,0,0,.7); }
+.gk-hero p { margin: 0 0 14px; color: #d8c29d; font: 12px/1.55 'Segoe UI', Verdana, sans-serif; max-width: 520px; }
+.gk-cta-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.gk-btn-play { display: inline-flex; align-items: center; gap: 8px; padding: 11px 22px; border-radius: 7px; font: bold 14px Georgia, serif;
+  letter-spacing: .1em; text-transform: uppercase; color: #191004 !important; text-decoration: none;
+  background: linear-gradient(180deg, #ffe79e, #d4a130 58%, #986c16); border: 1px solid #ffebb3; box-shadow: 0 6px 18px rgba(212,161,48,.35); transition: transform .15s, filter .15s; }
+.gk-btn-play:hover { transform: translateY(-1px); filter: brightness(1.08); color: #000 !important; }
+.gk-btn-sec { display: inline-flex; align-items: center; gap: 6px; padding: 10px 15px; border-radius: 7px; font: bold 12px 'Segoe UI', Verdana, sans-serif;
+  color: #f3dca8 !important; background: rgba(255,255,255,.07); border: 1px solid rgba(210,186,91,.35); transition: background .15s; }
+.gk-btn-sec:hover { background: rgba(255,215,110,.16); color: #fff !important; }
+
+.gk-stats-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 0 0 14px; }
+.gk-stat-card { padding: 10px; border-radius: 8px; background: rgba(45,25,12,.92); border: 1px solid #8a6428; text-align: center; color: #f6e7c8;
+  box-shadow: 0 4px 12px rgba(0,0,0,.22); }
+.gk-stat-card b { display: block; font: bold 18px Georgia, serif; color: #ffd975; }
+.gk-stat-card span { font: 10px 'Segoe UI', Verdana, sans-serif; color: #cdb48a; text-transform: uppercase; letter-spacing: .06em; }
+
+.gk-war-card { margin: 0 0 14px; padding: 12px 14px; border-radius: 8px; background: linear-gradient(180deg, #2a180d, #1c1008);
+  border: 1px solid #9c742e; color: #f4e3c2; box-shadow: 0 4px 14px rgba(0,0,0,.25); }
+.gk-war-head { display: flex; justify-content: space-between; align-items: center; font: bold 12px Georgia, serif; margin-bottom: 8px; }
+.gk-war-bar { height: 11px; border-radius: 99px; background: #1a2d4c; overflow: hidden; border: 1px solid rgba(255,215,120,.3); display: flex; }
+.gk-war-k { background: linear-gradient(90deg, #a61e14, #e34a36); height: 100%; transition: width .6s ease; }
+.gk-war-e { background: linear-gradient(90deg, #2b6ec7, #56a5ff); flex: 1; height: 100%; }
+.gk-zones { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 9px; }
+.gk-zone-pill { padding: 3px 8px; border-radius: 5px; font: 10px 'Segoe UI', Verdana, sans-serif; background: rgba(255,255,255,.07); border: 1px solid rgba(255,215,120,.2); color: #ead2a6; }
+.gk-zone-pill b { color: #ffd975; }
+
+.gk-feed { margin: 0 0 14px; padding: 10px 12px; border-radius: 8px; background: rgba(255,248,232,.78); border: 1px solid #c9a768; }
+.gk-feed-row { display: flex; align-items: center; gap: 8px; padding: 5px 0; border-bottom: 1px dashed rgba(138,100,40,.35); font: 11px/1.4 'Segoe UI', Verdana, sans-serif; color: #2b150c; }
+.gk-feed-row:last-child { border-bottom: 0; }
+.gk-tag { padding: 2px 6px; border-radius: 4px; font: bold 9px 'Segoe UI', sans-serif; text-transform: uppercase; color: #fff; flex: none; }
+.gk-tag.pk { background: #b52b1c; } .gk-tag.anvil { background: #b57b14; } .gk-tag.boss { background: #6d28a6; }
+.gk-cards-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 0 0 14px; }
+.gk-cards-3 .icerik-kutu { margin: 0; border-radius: 8px; box-shadow: 0 2px 8px rgba(60,30,0,.08); }
+@media (max-width: 640px) { .gk-stats-grid { grid-template-columns: repeat(2, 1fr); } .gk-cards-3 { grid-template-columns: 1fr; } }
 @media (prefers-reduced-motion: reduce) { .bn-sahne, .bn-bulut, .bn-isik { animation: none; } }
 @media (max-width: 1000px) { #baslik .bn { width: 100%; } }

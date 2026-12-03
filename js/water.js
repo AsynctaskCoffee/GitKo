@@ -71,7 +71,8 @@ export async function loadWater(base, meta) {
           vec2 cu = vec2(fract(vUv.x), (fract(vUv.y) + fr) / uFrames);
           vec4 c = texture(uCaust, cu) * vCol;
           if (uHasWave == 1) { vec4 w = texture(uWave, vUv2); c.rgb *= w.rgb; c.a *= w.a; }
-          vec3 fogG = mix(uFogColor * 12.92, 1.055 * pow(uFogColor, vec3(1.0/2.4)) - 0.055, step(0.0031308, uFogColor));
+          vec3 fcSafe = max(uFogColor, vec3(0.0));
+          vec3 fogG = mix(fcSafe * 12.92, 1.055 * pow(fcSafe, vec3(1.0/2.4)) - 0.055, step(0.0031308, fcSafe));
           c.rgb = mix(c.rgb, fogG, smoothstep(uFogNear, uFogFar, vDist));
           fragColor = c;
         }`,

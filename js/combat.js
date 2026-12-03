@@ -7,37 +7,111 @@ import { loadMonsterMeta, hasMonster, createMonster, hasNpc, createNpc } from '.
 import { mobSilahTak } from './mob-silah.js';
 import { fxEkle } from './fx.js';
 
-// Canavar modelleri dönüştürülene kadar şablona göre basit gövdeler
-const LOOK = {
-  mob_worm: { color: 0xb07a4a, body: 'worm', size: 0.9 }, mob_bandicoot: { color: 0x8a6a4a, body: 'quad', size: 0.9 },
-  mob_kecoon: { color: 0x6a8a3a, body: 'quad', size: 1.1 }, npc_boss_bird: { color: 0x5a4a6a, body: 'bird', size: 1.3 }, mob_gavolt: { color: 0x7a3a2a, body: 'quad', size: 1.5 },
-  worm: { color: 0xb07a4a, body: 'worm', size: 0.9 },
-  bandicoot: { color: 0x8a6a4a, body: 'quad', size: 0.9 },
-  kecoon: { color: 0x6a8a3a, body: 'quad', size: 1.1 },
-  bulture: { color: 0x5a4a6a, body: 'bird', size: 1.3 },
-  gavolt: { color: 0x7a3a2a, body: 'quad', size: 1.5 },
-};
+// KO canavar görünüm çözümleyici: gerçek .bin iskelet modelleri + zengin çok parçalı 3B yaratık modelleri
+function resolveMonKey(pid, name) {
+  const n = String(name || '').toLowerCase(), p = Number(pid) || 0;
+  if (p === 700 || p === 3100 || /worm|crawler|snatcher|leech|maggot/.test(n)) return 'mob_worm';
+  if (p === 800 || p === 810 || /bandicoot|panzer/.test(n)) return 'mob_bandicoot';
+  if (p === 100 || p === 2010 || /kecoon|kekuri|kobold|bugbear|pooka/.test(n)) return 'mob_kecoon';
+  if ([500, 506, 600, 610].includes(p) || /werewolf|lycan|wolf|lobo|lupus|lycaon|smilodon|blood don/.test(n)) return 'mob_wolf';
+  if (p === 300 || /gavolt|gloomwing/.test(n)) return 'mob_gavolt';
+  return null;
+}
+function monArchetype(tpl) {
+  const n = String(tpl.name || '').toLowerCase(), p = Number(tpl.pid) || 0;
+  if (tpl.korkuluk || /scarecrow/.test(n)) return { body: 'scarecrow', color: 0xb88948, accent: 0xd45a2a, eye: 0xffe066 };
+  if ([200, 210, 2200].includes(p) || /bulcan|bulture|shilan|keilan|harpy|falcon|crimson|raven/.test(n)) return { body: 'bird', color: 0x5c465e, accent: 0xc27c4e, eye: 0xffd15a };
+  if (p === 900 || p === 907 || /scorpion|shaula|lesath|spider|arach/.test(n)) return { body: 'scorpion', color: 0x6e2820, accent: 0xc9522e, eye: 0xff4020 };
+  if ([2400, 2500].includes(p) || /golem|stone|flame rock|titan|gg|stone/.test(n)) return { body: 'golem', color: 0x6b6f75, accent: 0x45c8ff, eye: 0x45e8ff };
+  if ([1100, 1101, 1102, 1200, 1201].includes(p) || /skeleton|knight|dtk|dts|phantom|lich|shadow/.test(n)) return { body: 'skeleton', color: 0xd8cfb8, accent: 0x702424, eye: 0xff3b2f };
+  if ([1000, 2000, 2001].includes(p) || /zombie|decayed|lamia|lamiros|wraith|succubus|incubus/.test(n)) return { body: 'zombie', color: 0x4e6644, accent: 0x2c3b28, eye: 0xb8ff52 };
+  if ([1300, 1310, 1400, 1410, 1601, 1606, 1626, 1631, 1636, 1637, 1638, 1701, 2100].includes(p) || /orc|troll|haunga|gaunga|riote|atross|uruk|deruvish|apostle|giant/.test(n)) return { body: 'orc', color: /troll/.test(n) ? 0x4f685a : /apostle|deruvish/.test(n) ? 0x4a5580 : 0x587236, accent: 0x8a4228, eye: 0xff8030 };
+  if (p === 400 || p === 2600 || p === 2800 || p === 2801 || /glyptodont|ganesa|mare|centaur/.test(n)) return { body: 'beast', color: 0x5a4c3e, accent: 0xa6895e, eye: 0xffaa40 };
+  if (p === 700 || p === 3100 || /worm|crawler|snatcher/.test(n)) return { body: 'worm', color: 0xb07248, accent: 0x7a4224, eye: 0xffd060 };
+  return { body: 'quad', color: 0x7a5c44, accent: 0xc48b48, eye: 0xffcc55 };
+}
 
 function buildMonster(tpl) {
-  const L = LOOK[tpl.model] || { color: 0x888888, body: 'quad', size: 1 };
+  const L = monArchetype(tpl);
   const g = new THREE.Group();
   const mat = new THREE.MeshLambertMaterial({ color: L.color });
-  const eye = new THREE.MeshBasicMaterial({ color: 0xffe070 });
-  const s = L.size;
+  const acc = new THREE.MeshLambertMaterial({ color: L.accent });
+  const dark = new THREE.MeshLambertMaterial({ color: 0x242022 });
+  const eye = new THREE.MeshBasicMaterial({ color: L.eye });
+  const rawS = (tpl.size || 100) / 100;
+  const s = Math.max(0.75, Math.min(2.6, rawS));
+  const add = (geo, m, x, y, z, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1, ud = null) => {
+    const mesh = new THREE.Mesh(geo, m);
+    mesh.position.set(x * s, y * s, z * s);
+    mesh.rotation.set(rx, ry, rz);
+    mesh.scale.set(sx * s, sy * s, sz * s);
+    if (ud) Object.assign(mesh.userData, ud);
+    g.add(mesh);
+    return mesh;
+  };
   if (L.body === 'worm') {
-    for (let i = 0; i < 5; i++) { const m = new THREE.Mesh(new THREE.SphereGeometry(0.28 * s * (1 - i * 0.1), 12, 8), mat); m.position.set(0, 0.25 * s, -i * 0.34 * s); m.userData.seg = i; g.add(m); }
+    for (let i = 0; i < 6; i++) add(new THREE.SphereGeometry(0.28 * (1 - i * 0.1), 10, 8), i % 2 ? acc : mat, 0, 0.28, -i * 0.3, 0, 0, 0, 1, 0.9, 1.15, { seg: i });
+  } else if (L.body === 'scarecrow') {
+    add(new THREE.CylinderGeometry(0.06, 0.08, 1.9, 8), dark, 0, 0.95, 0);
+    add(new THREE.BoxGeometry(1.3, 0.1, 0.1), dark, 0, 1.35, 0);
+    add(new THREE.CylinderGeometry(0.26, 0.34, 0.85, 8), mat, 0, 1.2, 0);
+    add(new THREE.SphereGeometry(0.24, 10, 8), acc, 0, 1.75, 0);
+    add(new THREE.ConeGeometry(0.32, 0.28, 8), dark, 0, 2.02, 0);
   } else if (L.body === 'bird') {
-    const b = new THREE.Mesh(new THREE.SphereGeometry(0.45 * s, 14, 10), mat); b.scale.set(1, 0.9, 1.4); b.position.y = 1.2 * s; g.add(b);
-    for (const sx of [-1, 1]) { const w = new THREE.Mesh(new THREE.BoxGeometry(1.4 * s, 0.05, 0.6 * s), mat); w.position.set(sx * 0.9 * s, 1.3 * s, 0); w.userData.wing = sx; g.add(w); }
-    const hd = new THREE.Mesh(new THREE.SphereGeometry(0.22 * s, 10, 8), mat); hd.position.set(0, 1.45 * s, 0.55 * s); g.add(hd);
+    add(new THREE.SphereGeometry(0.38, 12, 10), mat, 0, 1.25, 0, 0, 0, 0, 0.9, 1.0, 1.45);
+    add(new THREE.SphereGeometry(0.24, 10, 8), mat, 0, 1.62, 0.42);
+    add(new THREE.ConeGeometry(0.09, 0.28, 6), acc, 0, 1.56, 0.68, Math.PI / 2);
+    for (const sx of [-1, 1]) {
+      add(new THREE.BoxGeometry(1.15, 0.06, 0.55), acc, sx * 0.72, 1.38, -0.05, 0, 0, -sx * 0.15, 1, 1, 1, { wing: sx });
+      add(new THREE.CylinderGeometry(0.04, 0.03, 0.55, 6), dark, sx * 0.18, 0.55, 0, 0, 0, 0, 1, 1, 1, { leg: sx });
+      add(new THREE.SphereGeometry(0.045, 6, 4), eye, sx * 0.11, 1.68, 0.58);
+    }
+  } else if (L.body === 'scorpion') {
+    add(new THREE.SphereGeometry(0.5, 12, 8), mat, 0, 0.45, 0, 0, 0, 0, 1.0, 0.45, 1.45);
+    add(new THREE.SphereGeometry(0.28, 10, 8), acc, 0, 0.48, 0.65, 0, 0, 0, 1.05, 0.55, 0.9);
+    for (let i = 0; i < 4; i++) add(new THREE.SphereGeometry(0.16 - i * 0.02, 8, 6), i === 3 ? eye : acc, 0, 0.55 + i * 0.26, -0.65 - i * 0.1 + (i >= 2 ? (i - 1) * 0.25 : 0));
+    for (const sx of [-1, 1]) {
+      add(new THREE.SphereGeometry(0.18, 8, 6), acc, sx * 0.52, 0.45, 0.95, 0, 0, 0, 0.8, 0.55, 1.4);
+      for (const lz of [-0.35, 0, 0.35]) add(new THREE.CylinderGeometry(0.04, 0.03, 0.55, 5), dark, sx * 0.58, 0.25, lz, 0, 0, sx * 0.65, 1, 1, 1, { leg: sx * (lz >= 0 ? 1 : -1) });
+      add(new THREE.SphereGeometry(0.045, 6, 4), eye, sx * 0.11, 0.55, 0.88);
+    }
+  } else if (L.body === 'golem') {
+    add(new THREE.DodecahedronGeometry(0.68, 0), mat, 0, 1.35, 0, 0, 0, 0, 1.1, 1.2, 0.85);
+    add(new THREE.OctahedronGeometry(0.22, 0), eye, 0, 1.35, 0.5);
+    add(new THREE.DodecahedronGeometry(0.32, 0), mat, 0, 2.2, 0.08);
+    for (const sx of [-1, 1]) {
+      add(new THREE.DodecahedronGeometry(0.36, 0), acc, sx * 0.88, 1.78, 0);
+      add(new THREE.BoxGeometry(0.34, 1.05, 0.34), mat, sx * 0.88, 1.15, 0.1, 0, 0, 0, 1, 1, 1, { leg: -sx });
+      add(new THREE.BoxGeometry(0.36, 0.85, 0.38), mat, sx * 0.38, 0.42, 0, 0, 0, 0, 1, 1, 1, { leg: sx });
+      add(new THREE.SphereGeometry(0.055, 6, 4), eye, sx * 0.11, 2.25, 0.34);
+    }
+  } else if (L.body === 'skeleton' || L.body === 'zombie' || L.body === 'orc') {
+    const scW = L.body === 'orc' ? 1.25 : 0.95;
+    add(new THREE.BoxGeometry(0.64 * scW, 0.85, 0.36 * scW), mat, 0, 1.22, 0);
+    add(new THREE.SphereGeometry(0.24, 10, 8), mat, 0, 1.86, 0.04);
+    if (L.body === 'orc') {
+      add(new THREE.ConeGeometry(0.08, 0.32, 6), acc, -0.22, 2.02, 0.05, 0, 0, 0.4);
+      add(new THREE.ConeGeometry(0.08, 0.32, 6), acc, 0.22, 2.02, 0.05, 0, 0, -0.4);
+      add(new THREE.BoxGeometry(0.14, 1.2, 0.06), acc, 0.56, 1.35, 0.42, 0.6, 0, 0, 1, 1, 1, { leg: -1 });
+    } else if (L.body === 'skeleton') {
+      add(new THREE.BoxGeometry(0.08, 1.05, 0.05), dark, 0.52, 1.28, 0.4, 0.7, 0, 0, 1, 1, 1, { leg: -1 });
+    }
+    for (const sx of [-1, 1]) {
+      add(new THREE.SphereGeometry(0.22 * scW, 8, 6), acc, sx * 0.48 * scW, 1.56, 0);
+      add(new THREE.CylinderGeometry(0.11 * scW, 0.09, 0.72, 7), mat, sx * 0.46 * scW, 1.15, 0.04, 0, 0, 0, 1, 1, 1, { leg: -sx });
+      add(new THREE.CylinderGeometry(0.13 * scW, 0.11, 0.76, 7), dark, sx * 0.2 * scW, 0.38, 0, 0, 0, 0, 1, 1, 1, { leg: sx });
+      add(new THREE.SphereGeometry(0.045, 6, 4), eye, sx * 0.09, 1.9, 0.24);
+    }
   } else {
-    const b = new THREE.Mesh(new THREE.SphereGeometry(0.5 * s, 14, 10), mat); b.scale.set(0.9, 0.75, 1.4); b.position.y = 0.7 * s; g.add(b);
-    const hd = new THREE.Mesh(new THREE.SphereGeometry(0.3 * s, 12, 10), mat); hd.position.set(0, 0.9 * s, 0.7 * s); g.add(hd);
-    for (const sx of [-0.12, 0.12]) { const e = new THREE.Mesh(new THREE.SphereGeometry(0.05 * s, 6, 4), eye); e.position.set(sx * s, 1.0 * s, 0.95 * s); g.add(e); }
-    for (const [lx, lz] of [[-1, 1], [1, 1], [-1, -1], [1, -1]]) { const l = new THREE.Mesh(new THREE.CylinderGeometry(0.08 * s, 0.07 * s, 0.5 * s, 6), mat); l.position.set(lx * 0.3 * s, 0.25 * s, lz * 0.4 * s); l.userData.leg = lx * lz; g.add(l); }
+    add(new THREE.SphereGeometry(0.48, 12, 10), mat, 0, 0.72, 0, 0, 0, 0, 0.92, 0.78, 1.42);
+    add(new THREE.SphereGeometry(0.32, 10, 8), acc, 0, 0.88, 0.36, 0, 0, 0, 1.05, 0.9, 0.8);
+    add(new THREE.SphereGeometry(0.28, 10, 8), mat, 0, 0.92, 0.72);
+    for (const sx of [-1, 1]) add(new THREE.SphereGeometry(0.05, 6, 4), eye, sx * 0.12, 0.98, 0.95);
+    for (const [lx, lz] of [[-1, 1], [1, 1], [-1, -1], [1, -1]]) add(new THREE.CylinderGeometry(0.09, 0.07, 0.55, 7), dark, lx * 0.32, 0.28, lz * 0.42, 0, 0, 0, 1, 1, 1, { leg: lx * lz });
   }
-  const hit = new THREE.Mesh(new THREE.CylinderGeometry(0.8 * s, 0.8 * s, 2 * s, 8), new THREE.MeshBasicMaterial({ visible: false }));
-  hit.position.y = s; g.add(hit); g.userData.hit = hit;
+  if (tpl.boss) add(new THREE.RingGeometry(0.95, 1.15, 24), eye, 0, 0.06, 0, -Math.PI / 2);
+  const hit = new THREE.Mesh(new THREE.CylinderGeometry(0.85 * s, 0.85 * s, 2.2 * s, 8), new THREE.MeshBasicMaterial({ visible: false }));
+  hit.position.y = 1.1 * s; g.add(hit); g.userData.hit = hit;
   return g;
 }
 
@@ -56,7 +130,7 @@ export async function startCombat(ctx) {
     // KO: arama menzili (search_range) 5+ olanlar oyuncuyu görünce saldırır; sandıklar (0) ve kurtlar/bandikutlar (3-4) yalnızca karşılık verir
     aggressive: (m.search_range || 0) >= 5 && (m.damage > 0 || m.atk > 0), sight: Math.min(25, Math.max(5, m.search_range || 0)),
     walk: 1.2 + Math.min(2, (m.speed1 || 1) * 0.35), run: 3.4 + Math.min(3, (m.speed2 || 3) * 0.3), delay: 1500,
-    model: m.pid ? 'npc_' + m.pid : null, size: m.size || 100, sid: m.sid, boss: !!m.boss,
+    model: m.pid ? 'npc_' + m.pid : null, monKey: resolveMonKey(m.pid, m.name), pid: m.pid || 0, size: m.size || 100, sid: m.sid, boss: !!m.boss,
     // KO deneme korkulukları (Moradon, K_NPC 19067-19072): saldırmaz; 19067-69 sabit, 19070-72 ray üzerinde ileri-geri yürür
     pasif: !(m.damage > 0 || m.atk > 0), korkuluk: m.sid >= 19067 && m.sid <= 19072, sabit: (m.sid >= 19067 && m.sid <= 19069) || (m.sid >= 7032 && m.sid <= 7034),
     kapi: m.sid >= 7032 && m.sid <= 7034 });   // Monster Stone kapıları (Gate, deadsoft canavar): geçidi kapatır, kırılınca açılır
@@ -95,8 +169,8 @@ export async function startCombat(ctx) {
   function addMob(r) {
     const m = r.monsters; if (!m) return;
     const t = tpl(m), sp = SP.get(r.spawner_id);
-    const obj = buildMonster({ model: 'x' });
-    const tag = t.korkuluk ? nameSprite(`<${t.name}>`, '#b4b4b4', { kind: 'canavar' }) : nameSprite(`${t.name}`, t.boss ? '#ff6a6a' : '#ff9a9a', { kind: 'canavar' }); tag.position.y = 1.3 * t.size / 100; obj.add(tag);   // korkuluklar: gri, <Iron Scarecrow>
+    const obj = buildMonster(t);
+    const tag = t.korkuluk ? nameSprite(`<${t.name}>`, '#b4b4b4', { kind: 'canavar' }) : nameSprite(`${t.name}`, t.boss ? '#ff6a6a' : '#ff9a9a', { kind: 'canavar' }); tag.position.y = Math.max(1.3, 1.8 * t.size / 100); obj.add(tag);   // korkuluklar: gri, <Iron Scarecrow>
     group.add(obj);
     const home = sp ? { x: sp.x, z: sp.z, r: sp.radius } : { x: r.x, z: r.z, r: 3 };
     const n = { ...r, t, obj, tag, home, spot: { x: r.x, z: r.z }, pos: new THREE.Vector3(r.x, state.heightAt(r.x, r.z), r.z), yaw: t.korkuluk ? Math.PI : t.kapi ? Math.PI / 4 : Math.random() * 6.28, phase: Math.random() * 100, aggro: false };
@@ -105,13 +179,16 @@ export async function startCombat(ctx) {
     // model yakına gelince yüklenir (Moradon'da yüzlerce mob var)
     n.load = () => {
       if (n.loading) return; n.loading = true;
-      const make = t.model && hasNpc(t.model) ? createNpc(t.model) : hasMonster(t.model) ? createMonster(t.model) : null;
+      const key = (t.model && hasNpc(t.model)) ? t.model : (t.monKey && hasMonster(t.monKey)) ? t.monKey : (t.model && hasMonster(t.model)) ? t.model : null;
+      const make = key && hasNpc(key) ? createNpc(key) : key ? createMonster(key) : null;
       make?.then((mm) => {
         if (!mm || !npcs.has(r.id)) return;
         obj.children.filter((c) => c.isMesh && c !== obj.userData.hit).forEach((c) => (c.visible = false));
-        const k = t.size / 100; mm.group.scale.set(k, k, k);
+        let k = (t.size || 100) / 100;
+        if (key === 'mob_worm') k = Math.max(1.45, k * 1.45);
+        mm.group.scale.set(k, k, k);
         obj.add(mm.group); n.model = mm;
-        mobFxTak(mm, t.model, () => state.fx, k);   // KO mob efektleri (Burning Skeleton ateşi vb.)
+        mobFxTak(mm, t.model || key, () => state.fx, k);   // KO mob efektleri (Burning Skeleton ateşi vb.)
         mobSilahTak(mm, { pid: Number(String(t.model || '').replace(/^npc_/, '')), sid: t.sid ?? r.sid }).catch(() => {});   // KO canavar silahı (K_MONSTER iWeapon1/2)
         if (isDead(n)) olum(n);
         fitMobName(n);

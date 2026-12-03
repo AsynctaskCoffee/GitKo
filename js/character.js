@@ -85,10 +85,11 @@ export async function createMonster(key) {
 let NPC = null, NPC_BASE = '';
 export async function loadNpcMeta(base) {
   NPC_BASE = base;
-  const r = await fetch(`${base}/modeller.json${tazele()}`, { cache: 'no-cache' }).catch(() => null);   // Storage 1 sa önbellekler; her girişte doğrula
+  const hasRemoteStorage = !!(base && (!window.KO_SOLO_MODE || new URLSearchParams(location.search).has('npcassets')) && !String(base).startsWith('./zones'));
+  const r = hasRemoteStorage ? await fetch(`${base}/modeller.json${tazele()}`, { cache: 'no-cache' }).catch(() => null) : null;
   NPC = r?.ok ? await r.json() : null;
   // deadsoft modelleri (Storage zones/npcds: NPC-MODEL-PAKETI ile yüklenir) eski Storage kaydının yerine geçer
-  const ds = await fetch(`${base}ds/modeller.json${tazele()}`, { cache: 'no-cache' }).then((x) => (x.ok ? x.json() : null)).catch(() => null);
+  const ds = hasRemoteStorage ? await fetch(`${base}ds/modeller.json${tazele()}`, { cache: 'no-cache' }).then((x) => (x.ok ? x.json() : null)).catch(() => null) : null;
   if (ds?.models) { NPC ||= { version: 1, models: {} }; for (const [k, m] of Object.entries(ds.models)) NPC.models[k] = { ...m, _base: `${base}ds`, _ver: ds.stamp }; }
   // sitedeki düzeltilmiş modeller (assets/npcek: oyuncu görünümlü NPC'ler — upc_* animasyonları) Storage kaydının yerine geçer
   const e = await fetch(window.KO_V ? window.KO_V(`${NPC_EK}/modeller.json`) : `${NPC_EK}/modeller.json`).then((x) => (x.ok ? x.json() : null)).catch(() => null);

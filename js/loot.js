@@ -56,7 +56,9 @@ export async function startLoot({ sb, character, world, state, player, hud, came
   const sandikRt = (p) => {
     if (p.eventType === 'DELETE') return remove(p.old?.id);
     const r = p.new; if (!r || r.zone !== zone) return;
-    if (!boxes.has(r.id)) add(r); else { const bx = boxes.get(r.id); if (!pending.size) { bx.row = r; bx.srv = r.items.slice(); if (openId === r.id) render(); } }
+    const cleanRow = { ...r, items: (r.items || []).filter(Boolean).map((x) => ({ ...x })) };
+    if (!boxes.has(r.id)) add(cleanRow);
+    else if (p.eventType === 'UPDATE') { const bx = boxes.get(r.id); if (!pending.size) { bx.row = cleanRow; bx.srv = cleanRow.items.slice(); if (openId === r.id) render(); } }
   };
   { const sc = sb.channel('sandik:' + zone);   // (4.11) yalnız bu bölge (sunucu filtresi); silmeler ayrı
     for (const ev of ['INSERT', 'UPDATE']) sc.on('postgres_changes', { event: ev, schema: 'public', table: 'loot_boxes', filter: `zone=eq.${zone}` }, sandikRt);
@@ -126,7 +128,7 @@ export async function startLoot({ sb, character, world, state, player, hud, came
       // (3.11) KO Noah ipucu birebir: çizgi · çerçeveli Noah simgesi + "196  Coin" (beyaz kalın) · çizgi · ortalı açıklama · çizgi
       if (i === -1) tip.innerHTML = `<div class="ti-ayrac"></div><div class="ti-bas ti-noah"><div class="ti-ikon">${iconHtml({ ikon: '9_0001_00_0', Kind: 0 }, 42)}</div><div class="ti-bas-sag"><div class="ti-ad" style="color:#fff">${Number(b.row.gold).toLocaleString('en-US')}&nbsp;&nbsp;Coin</div></div></div>`
         + '<div class="ti-ayrac"></div><div class="ti-aciklama">*The currency of the<br>Adonis Continent.*</div><div class="ti-ayrac"></div>';
-      else { const it = itemCache.get(b.row.items[i]?.num); tip.innerHTML = it ? tooltipHtml(it) : `<div class="ti-ad">${b.row.items[i]?.name || ''}</div>`; }
+      else { const eItem = b.row.items[i]; const it = eItem ? itemCache.get(Number(eItem.num)) : null; tip.innerHTML = it ? tooltipHtml(it) : `<div class="ti-ad">${eItem?.name || 'Item'}</div>`; }
       tip.style.left = Math.min(innerWidth - tip.offsetWidth - 8, e.clientX + 16) + 'px'; tip.style.top = Math.max(8, e.clientY - 10) + 'px';
     });
     win.el.addEventListener('pointerleave', hideTip);
@@ -141,7 +143,7 @@ export async function startLoot({ sb, character, world, state, player, hud, came
   // eşya bilgileri sandık düşer düşmez önceden alınır; pencere beklemeden açılır
   const bekleyen = new Set();
   function onYukle(items) {
-    const nums = [...new Set((items || []).map((e) => e.num))].filter((n) => !itemCache.has(n) && !bekleyen.has(n));
+    const nums = [...new Set((items || []).filter((e) => e && e.num).map((e) => Number(e.num)))].filter((n) => n > 0 && !itemCache.has(n) && !bekleyen.has(n));
     if (!nums.length) return null;
     nums.forEach((n) => bekleyen.add(n));
     return sb.from('items').select('*').in('num', nums).then(({ data }) => {
@@ -165,7 +167,7 @@ export async function startLoot({ sb, character, world, state, player, hud, came
       a.dataset.drop = x.i;
       const sz = Math.floor(parseFloat(a.style.width) || 45);
       a.innerHTML = x.i === -1 ? `<div class="inv-esya">${iconHtml({ ikon: '9_0001_00_0', Kind: 0 }, sz)}<b class="inv-adet">${b.row.gold.toLocaleString('tr-TR')}</b></div>`
-        : `<div class="inv-esya">${iconHtml(itemCache.get(x.e.num) || { Kind: 0 }, sz)}${x.e.count > 1 ? `<b class="inv-adet">${x.e.count}</b>` : ''}</div>`;
+        : `<div class="inv-esya">${iconHtml(itemCache.get(Number(x.e.num)) || { Kind: 0, strName: x.e.name || 'Item' }, sz)}${x.e.count > 1 ? `<b class="inv-adet">${x.e.count}</b>` : ''}</div>`;
     });
   }
   // KO: drop sahibi olmayan sandığın içeriğini göremez (sunucu loot_take ile aynı kural: sahibine 30 sn ayrılır)
@@ -188,9 +190,10 @@ export async function startLoot({ sb, character, world, state, player, hud, came
     if (kutu == null) return; hideTip();
     const id = kutu, b = boxes.get(id); if (!b) return;
     if (giris && b.row.items[i] !== giris) { i = b.row.items.indexOf(giris); if (i < 0) return; }
-    const key = id + ':' + (i === -1 ? 'g' : b.row.items[i]?.num + ':' + i); if (pending.has(key)) return; pending.add(key);
     const before = { gold: b.row.gold, items: b.row.items.slice() };
     const entry = i === -1 ? null : b.row.items[i];
+    if (i !== -1 && (!entry || !entry.num)) return;
+    const key = id + ':' + (i === -1 ? 'g' : entry.num + ':' + i); if (pending.has(key)) return; pending.add(key);
     if (i === -1) b.row.gold = 0; else b.row.items = b.row.items.map((x, k) => (k === i ? null : x));
     render();
     b.srv ||= before.items.slice();
@@ -206,18 +209,19 @@ export async function startLoot({ sb, character, world, state, player, hud, came
       const { data, error } = await job;
       if (error) throw error;
       if (!data?.ok) throw new Error(data?.reason || 'Could not be picked up.');
-      if (cop) hud.info?.(`${itemCache.get(entry?.num)?.strName || data.name} has been destroyed.`, 'hata');
+      if (cop) hud.info?.(`${itemCache.get(Number(entry?.num))?.strName || data.name || entry?.name || 'Item'} has been destroyed.`, 'hata');
       else if (i === -1) {
         // (3.11) KO: partide Noah üyelere seviyeyle orantılı bölünür → yalnız kendi payı yazılır, diğer üyelere bildirim
         const once = Number(state.combat?.stats?.gold), pay = Number.isFinite(once) && data.total_gold != null ? Math.max(0, Number(data.total_gold) - once) : Number(data.gold);
         hud.info?.(`Picked up ${pay} Coins.`, 'drop'); state.combat?.applyStats?.({ gold: data.total_gold }); dispatchEvent(new CustomEvent('ko-ganimet', { detail: { para: pay } }));
         if (state.parti?.partide) state.parti.yay?.('noah', {});
       } else {
+        const itName = data.name || entry?.name || itemCache.get(Number(entry?.num))?.strName || 'Item';
         const baskasi = data.alici != null && Number(data.alici) !== Number(character.id);
         // KO GetItemRoutingUser: partide eşya sıradaki üyeye gider — "%s got %s" (Texts_us 3413)
-        if (state.parti?.partide) { hud.info?.(`${data.alici_ad || character.name} got ${data.name}`, 'drop'); state.parti.yay?.('esya', { alici: Number(data.alici ?? character.id), ad: data.alici_ad || character.name, esya: data.name }); }
-        else hud.info?.(`Picked up ${data.name}`, 'drop');
-        if (!baskasi) { inv()?.reload?.(); dispatchEvent(new CustomEvent('ko-ganimet', { detail: { it: itemCache.get(entry?.num), ad: data.name } })); }
+        if (state.parti?.partide) { hud.info?.(`${data.alici_ad || character.name} got ${itName}`, 'drop'); state.parti.yay?.('esya', { alici: Number(data.alici ?? character.id), ad: data.alici_ad || character.name, esya: itName }); }
+        else hud.info?.(`Picked up ${itName}`, 'drop');
+        if (!baskasi) { inv()?.reload?.(); dispatchEvent(new CustomEvent('ko-ganimet', { detail: { it: itemCache.get(Number(entry?.num)), ad: itName } })); }
       }
       if (!b.row.gold && !b.row.items.some(Boolean)) remove(id);
     } catch (e) {

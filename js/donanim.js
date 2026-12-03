@@ -7,14 +7,15 @@ import { loadGearMeta, gearMeta, createPlug, createGearPart, loadKanatMeta, kana
 let KAYNAK = null, EFEKT = {}, UZAK = '', ORG_FX = {};
 export async function loadDonanim(remoteBase) {
   UZAK = remoteBase || '';
-  if (FXM && UZAK) fxEkle('./assets/fxperi').catch(() => {});
+  const hasRemoteStorage = !!(UZAK && (!window.KO_SOLO_MODE || new URLSearchParams(location.search).has('npcassets')) && !String(UZAK).startsWith('./zones'));
+  if (FXM) fxEkle('./assets/fxperi').catch(() => {});
   const [k] = await Promise.all([
     fetch('./assets/esya/kaynak.json').then((r) => r.json()).catch(() => ({})),
     fetch('./assets/esya/kaynak-ext.json').then((r) => r.json()).then((e) => (KEXT = e)).catch(() => ({})),
     fetch('./assets/esya/efekt.json').then((r) => r.json()).then((e) => (EFEKT = e)).catch(() => ({})),
     fetch('./assets/esya/org-efekt.json').then((r) => r.json()).then((e) => (ORG_FX = e)).catch(() => ({})),
-    loadGearMeta(`${remoteBase}/esya`).catch(() => null),
-    loadKanatMeta(`${remoteBase}/esya`).catch(() => null),
+    hasRemoteStorage ? loadGearMeta(`${remoteBase}/esya`).catch(() => null) : Promise.resolve(null),
+    hasRemoteStorage ? loadKanatMeta(`${remoteBase}/esya`).catch(() => null) : Promise.resolve(null),
   ]);
   KAYNAK = k; return !!gearMeta();
 }
@@ -460,7 +461,7 @@ export function klanBilezik(api, on) {
 export const periHazir = () => PERI_P || Promise.resolve();
 let ESYA_FX_P = null; export const esyaFxHazir = () => ESYA_FX_P || Promise.resolve();   // yükleme ekranı peri efektlerini bekler
 const FXM_HEPSI = new Set();   // görülen tüm efekt yöneticileri (seçim ekranı + oyun): artık pathos efekti hiçbirinde kalamaz
-export function setFx(m, eski) { if (eski !== undefined && FXM !== eski) return; if (FXM !== m) for (const x of FXM_HEPSI) for (const b of x.list || []) if (PATHOS_FX_ADI.test(b.key || '')) { b.dispose(); x.list.delete(b); }   /* yönetici değişti (seçim ekranı → oyun): eski pathos efektlerinin hepsi gider, kuşananlar yeniden kurar */ FXM = m; if (!m) return; FXM_HEPSI.add(m); ESYA_FX_P = Promise.all([fxEkle('./assets/fxesyaorj', { ust: true }).catch(() => {}), fxEkle('./assets/fxesya').catch(() => {})]);   /* (6.11) seçim ekranı silah efektleri orijinal paket yüklenince kurulsun (önce deadsoft sürümü çıkıyordu) */ fxEkle('./assets/fxskillorj', { ust: true }).catch(() => {}); /* orijinal KO yetenek efektleri (R kombo / yakın dövüş, Sprint / Swift / Light feet, büyücü temel sekme): tools/fxb_orj.py */ /* orijinal KO (KnightOnlineEn fx) eşya efektleri: deadsoft sürümlerinin yerine */ fxEkle('./assets/fxesya').catch(() => {}); fxEkle('./assets/fxseviye').catch(() => {}); fxEkle('./assets/fxbuyu').catch(() => {});   /* büyücü: Pillar of fire hedefi (113, deadsoft fire_target1_3) */ fxEkle('./assets/fxkanat').catch(() => {}); fxEkle('./assets/fxtaki').catch(() => {}); /* tılsım / amblem / özel peri / kanat n3fxplug efektleri (orijinal KO fx) */ const a = fxEkle('./assets/fxmob').catch(() => {}).finally(() => { PATHOS_HAZIR = true; }); const b = fxEkle('./assets/fxperi').catch(() => {}).finally(() => { PERI_FX_HAZIR = true; }); const c = UZAK ? fxEkle(`${UZAK}/fxpathos`).catch(() => {}).finally(() => { PATHOS_FX_HAZIR = true; }) : (PATHOS_FX_HAZIR = true, null); PERI_P = Promise.all([a, b, c, UZAK ? fxEkle(`${UZAK}/fxperi`).catch(() => {}) : null]); }
+export function setFx(m, eski) { if (eski !== undefined && FXM !== eski) return; if (FXM !== m) for (const x of FXM_HEPSI) for (const b of x.list || []) if (PATHOS_FX_ADI.test(b.key || '')) { b.dispose(); x.list.delete(b); }   /* yönetici değişti (seçim ekranı → oyun): eski pathos efektlerinin hepsi gider, kuşananlar yeniden kurar */ FXM = m; if (!m) return; FXM_HEPSI.add(m); ESYA_FX_P = Promise.all([fxEkle('./assets/fxesyaorj', { ust: true }).catch(() => {}), fxEkle('./assets/fxesya').catch(() => {})]);   /* (6.11) seçim ekranı silah efektleri orijinal paket yüklenince kurulsun (önce deadsoft sürümü çıkıyordu) */ fxEkle('./assets/fxskillorj', { ust: true }).catch(() => {}); /* orijinal KO yetenek efektleri (R kombo / yakın dövüş, Sprint / Swift / Light feet, büyücü temel sekme): tools/fxb_orj.py */ /* orijinal KO (KnightOnlineEn fx) eşya efektleri: deadsoft sürümlerinin yerine */ fxEkle('./assets/fxesya').catch(() => {}); fxEkle('./assets/fxseviye').catch(() => {}); fxEkle('./assets/fxbuyu').catch(() => {});   /* büyücü: Pillar of fire hedefi (113, deadsoft fire_target1_3) */ fxEkle('./assets/fxkanat').catch(() => {}); fxEkle('./assets/fxtaki').catch(() => {}); /* tılsım / amblem / özel peri / kanat n3fxplug efektleri (orijinal KO fx) */ const a = fxEkle('./assets/fxmob').catch(() => {}).finally(() => { PATHOS_HAZIR = true; }); const b = fxEkle('./assets/fxperi').catch(() => {}).finally(() => { PERI_FX_HAZIR = true; }); const hasRemoteStorage = !!(UZAK && (!window.KO_SOLO_MODE || new URLSearchParams(location.search).has('npcassets')) && !String(UZAK).startsWith('./zones')); const c = hasRemoteStorage ? fxEkle(`${UZAK}/fxpathos`).catch(() => {}).finally(() => { PATHOS_FX_HAZIR = true; }) : (PATHOS_FX_HAZIR = true, null); PERI_P = Promise.all([a, b, c]); }
 let PATHOS_HAZIR = false;
 // Reb eşyaları: yalnız eşya modelinin parlaklığı değişir (efektler etkilenmez).
 //   reb 1-4: beyaz yanıp söner · 5-10: sürekli biraz daha parlak · 11-20: buz renginde yanıp söner · 21+: buz renginde sürekli parlar

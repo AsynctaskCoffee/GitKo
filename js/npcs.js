@@ -54,8 +54,7 @@ export async function spawnNpcs({ zone, world, state, nameSprite, remoteBase, sh
   const TERS_SIMGE = new Set([25177, 16085, 29056, 31526]);   // + White Shadow Captain Osiris: kanat simgesi 180° çevrik
   const REHBER = await fetch('./assets/fxmob/guidefx.json').then((r) => r.json()).catch(() => ({}));
   // KO 2009+ (deadsoft z_npc_fx_mark022) 3B simgeler yerel pakette: iksir şişesi (iksirci), sandık (han/depo, sundries), balta (silahçı), zırh (zırhçı)
-  const rehberHazir = Promise.all([fxEkle(`${remoteBase}/fxguide`).catch(() => null), fxEkle('./assets/fxrehber').catch(() => null)]);
-  fxEkle(`${remoteBase}/fxzone`).catch(() => null);   // bölge + bazı NPC takı efektleri (ör. El Morad Raiba bekçi taşı)
+  const rehberHazir = Promise.all([fxEkle('./assets/fxrehber').catch(() => null)]);
   const _rw = new THREE.Vector3();
   const rehberFx = (e) => {
     const fxId = REHBER[e.n.id]; if (!fxId || e.rehber) return;

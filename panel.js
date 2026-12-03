@@ -10,7 +10,7 @@ const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmt = (n) => Number(n || 0).toLocaleString('tr-TR');
 const NATION = { 1: 'Karus', 2: 'El Morad' };
-const CLASS = { 1: 'Savaşçı', 2: 'Okçu', 3: 'Büyücü', 4: 'Rahip', 13: 'Kurian' };
+const CLASS = { 1: 'Savaşçı', 2: 'Okçu', 3: 'Büyücü', 4: 'Rahip', 5: 'Berserker', 6: 'Guardian', 7: 'Hunter', 8: 'Penetrator', 9: 'Sorcerer', 10: 'Enchanter', 11: 'Shaman', 12: 'Dark Priest', 13: 'Kurian', 14: 'Uzman Kurian', 15: 'Usta Kurian' };
 const SERVER = { 1: 'Ares' };
 let session = null;
 
@@ -47,16 +47,71 @@ const loading = '<p class="soluk">Yükleniyor…</p>';
 const PAGES = {
   async anasayfa(el) {
     el.innerHTML = `
-      <div class="baslik-yazi">GitKo Dünyasından Haberler</div>
-      <div class="icerik-kutu"><h3>Ares sunucusu açıldı (Offline &amp; 100 Akıllı Bot)</h3><span class="tarih">03.12.2026</span>
-        <p>GitKo artık tarayıcıda tamamen çevrimdışı çalışıyor! Hesabın, karakterlerin, envanterin ve giriş bilgilerin tarayıcı önbelleğinde güvenle saklanır; 50 Karus ve 50 El Morad akıllı bot ise canlı Moradon pazarları, parti exp ve PK savaşlarıyla dünyayı doldurur.</p></div>
-      <div class="icerik-kutu"><h3>Orijinal arayüz</h3><span class="tarih">03.12.2026</span>
-        <p>Giriş, karakter seçimi, oluşturma ve oyun içi arayüz v2038 istemcisinin kendi dosyalarıyla çiziliyor.</p></div>
-      <div class="icerik-kutu"><h3>Tüm 21 OpenKO haritası</h3><span class="tarih">03.12.2026</span>
-        <p>İstemcideki bütün haritalar (Moradon, Luferson, El Morad, Eslant, Ronark Land, Ardream, Delos, zindanlar ve savaş alanları) GitKo içine eklendi.</p></div>
-      <div class="baslik-yazi">En İyi 5 Kullanıcı</div>
+      <div class="gk-hero">
+        <div class="gk-hero-badge"><span class="gk-dot"></span> FULL HD · OFFLINE ÖNBELLEK · 500 AKILLI AI BOT</div>
+        <h1>GitKo — Adonis Kıtasının Yaşayan Açık Dünyası</h1>
+        <p>Tamamı tarayıcıda çalışan Full HD WebGL motoru! Hesabın tarayıcı önbelleğinde saklanır; 250 Karus ve 250 El Morad akıllı bot ise Moradon pazarları, anvil yükseltmeleri, exp partileri ve Ronark Land savaşlarıyla 7/24 yaşayan bir dünya sunar.</p>
+        <div class="gk-cta-row">
+          <a class="gk-btn-play" href="oyun.html">▶ HEMEN OYNA (FULL HD)</a>
+          <a class="gk-btn-sec" href="launcher.html">⚡ Launcher &amp; Önbellek</a>
+          <a class="gk-btn-sec" href="magaza.html">🛒 Power Up Store</a>
+        </div>
+      </div>
+
+      <div class="gk-stats-grid">
+        <div class="gk-stat-card"><b id="gk-st-bots">500</b><span>Akıllı AI Bot</span></div>
+        <div class="gk-stat-card"><b>21</b><span>OpenKO Harita</span></div>
+        <div class="gk-stat-card"><b>1080p+</b><span>Full HD Render</span></div>
+        <div class="gk-stat-card"><b>%100</b><span>Offline Kayıt</span></div>
+      </div>
+
+      <div class="gk-war-card">
+        <div class="gk-war-head">
+          <span class="karus">⚔ KARUS: <b id="gk-war-k">—</b></span>
+          <span>CANLI RONARK LAND &amp; SAVAŞ SKORU</span>
+          <span class="elmo">EL MORAD: <b id="gk-war-e">—</b> 🛡</span>
+        </div>
+        <div class="gk-war-bar"><div class="gk-war-k" id="gk-war-fill" style="width:50%"></div><div class="gk-war-e"></div></div>
+        <div class="gk-zones" id="gk-zones"></div>
+      </div>
+
+      <div class="baslik-yazi">Canlı Açık Dünya Akışı (500 Bot)</div>
+      <div class="gk-feed" id="gk-feed"><p class="soluk">Dünya olayları yükleniyor…</p></div>
+
+      <div class="gk-cards-3">
+        <div class="icerik-kutu"><h3>Canlı Moradon</h3><p>24 aktif bot pazarı, Anvil önü +7/+8 deneyen oyuncular ve parti kuran gezginler.</p></div>
+        <div class="icerik-kutu"><h3>GTA6 Tarzı Yapay Zekâ</h3><p>Botlar rakipleri hatırlar, canı azalınca geri çekilir, Priest'ler yaralı oyuncuya heal atar.</p></div>
+        <div class="icerik-kutu"><h3>21 Tam Harita</h3><p>Moradon, Luferson, El Morad, Eslant, Ronark Land, Ardream, Delos ve savaş alanları.</p></div>
+      </div>
+
+      <div class="baslik-yazi">Sunucu Liderleri (İlk 8)</div>
       <div id="top5">${loading}</div>`;
-    try { $('#top5', el).innerHTML = rankTable(await ranking({ limit: 5 })); } catch { $('#top5', el).innerHTML = '<p class="soluk">Sıralama yüklenemedi.</p>'; }
+
+    const refreshLive = async () => {
+      try {
+        const { data: ws } = await sb.rpc('world_stats');
+        if (!ws || !el.isConnected) return;
+        const wk = ws.warScore?.karus || 0, we = ws.warScore?.elmo || 0, tot = Math.max(1, wk + we);
+        const set = (id, v) => { const n = $('#' + id, el); if (n) n.textContent = v; };
+        set('gk-st-bots', String(ws.total || 500));
+        set('gk-war-k', fmt(wk)); set('gk-war-e', fmt(we));
+        const fill = $('#gk-war-fill', el); if (fill) fill.style.width = `${Math.round(wk / tot * 100)}%`;
+        const zLabels = { moradon: 'Moradon', freezone_b: 'Ronark Land', freezone: 'Ardream', eslantzone: 'Eslant', karus2004: 'Luferson', elmo2004: 'El Morad', war_a: 'Lunar War', battlezone_b: 'Runar' };
+        const zBox = $('#gk-zones', el);
+        if (zBox && ws.byZone) {
+          zBox.innerHTML = Object.entries(zLabels).map(([zk, zn]) => `<span class="gk-zone-pill">${zn}: <b>${ws.byZone[zk] || 0}</b></span>`).join('');
+        }
+        const feedBox = $('#gk-feed', el);
+        if (feedBox && ws.feed?.length) {
+          const tLabel = { pk: 'PK', anvil: 'ANVIL', boss: 'BOSS' };
+          feedBox.innerHTML = ws.feed.map((f) => `<div class="gk-feed-row"><span class="gk-tag ${esc(f.type)}">${tLabel[f.type] || 'WORLD'}</span><span>${esc(f.text)}</span></div>`).join('');
+        }
+      } catch {}
+    };
+    refreshLive();
+    clearInterval(el._liveTimer);
+    el._liveTimer = setInterval(() => { if (el.isConnected && current() === 'anasayfa') refreshLive(); else clearInterval(el._liveTimer); }, 4000);
+    try { $('#top5', el).innerHTML = rankTable(await ranking({ limit: 8 })); } catch { $('#top5', el).innerHTML = '<p class="soluk">Sıralama yüklenemedi.</p>'; }
   },
   async siralama(el) { await siralamaSayfa(el); },
   // eski bağlantılar (menüden kaldırıldı) → tek sıralama sayfası, ilgili filtreyle

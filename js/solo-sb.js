@@ -1,4 +1,4 @@
-// Offline Solo / GitHub Pages Supabase Emulator for GitKo (v1298 OpenKO Data + 100 Smart AI Bots)
+// Offline Solo / GitHub Pages Supabase Emulator for GitKo (v1298 OpenKO Data + 500 Smart AI Bots)
 // Provides window.supabase.createClient(...) backed by localStorage + IndexedDB + ./assets/solo/*.json
 (() => {
   const g = globalThis;
@@ -33,7 +33,13 @@
     if (!raw) return null;
     const it = { ...ITEM_DEFAULTS, ...raw };
     if (!it.org_num) it.org_num = it.num;
+    if (!it.name) it.name = `Item #${it.num || 0}`;
     return it;
+  }
+
+  function cloneBox(box) {
+    if (!box) return null;
+    return { ...box, items: (box.items || []).filter(Boolean).map((x) => ({ ...x })) };
   }
 
   let dataPromise = null;
@@ -637,9 +643,10 @@
           if (grp?.length) itemNum = grp[Math.floor(Math.random() * grp.length)];
           else itemNum = 0;
         }
+        if (itemNum === 389157000) itemNum = 379021000;
         const it = getItem(itemNum);
-        if (it && drops.length < 4) {
-          drops.push({ num: it.num, count: 1, name: it.name });
+        if (it && it.num && drops.length < 4) {
+          drops.push({ num: Number(it.num), count: 1, name: String(it.name || `Item #${it.num}`) });
         }
       }
     }
@@ -658,11 +665,11 @@
       expires_at: new Date(Date.now() + 25000).toISOString(),
     };
     lootBoxes.set(id, box);
-    emitPgChange('loot_boxes', 'INSERT', box);
+    emitPgChange('loot_boxes', 'INSERT', cloneBox(box));
     setTimeout(() => {
       if (lootBoxes.has(id)) {
         lootBoxes.delete(id);
-        emitPgChange('loot_boxes', 'DELETE', null, box);
+        emitPgChange('loot_boxes', 'DELETE', null, cloneBox(box));
       }
     }, 26000);
     return box;
@@ -706,7 +713,7 @@
         box_x: box.x,
         box_z: box.z,
         box_gold: box.gold,
-        drops: box.items,
+        drops: (box.items || []).filter(Boolean).map((x) => ({ ...x })),
         hp: ch.hp,
         max_hp: ch.max_hp,
         mp: ch.mp,
@@ -999,7 +1006,7 @@
         break;
       }
       case 'loot_boxes':
-        source = [...lootBoxes.values()];
+        source = [...lootBoxes.values()].map(cloneBox);
         break;
       case 'inventory': {
         const cf = q.filters.find((f) => f.col === 'char_id' && (f.op === 'eq' || f.op === 'in'));
@@ -1110,6 +1117,8 @@
         return { data: false, error: null };
       case 'launcher_dosyalar':
         return { data: [], error: null };
+      case 'world_stats':
+        return { data: ensureBotEngine()?.getWorldStats() || null, error: null };
       case 'server_doluluk':
         return { data: [{ id: 1, doluluk: 2 }], error: null };
       case 'kral_durum':
@@ -1611,15 +1620,16 @@
         const box = lootBoxes.get(Number(args.p_box));
         if (!ch || !box) return { data: { ok: false, reason: 'Chest no longer exists.' }, error: null };
         const pnum = Number(args.p_num);
+        if (!Number.isFinite(pnum)) return { data: { ok: false, reason: 'Invalid item slot.' }, error: null };
         if (pnum === -1) {
           const amt = Number(box.gold) || 0;
           box.gold = 0;
           ch.gold = (Number(ch.gold) || 0) + amt;
           saveStore();
-          if (!box.gold && !box.items.length) { lootBoxes.delete(box.id); emitPgChange('loot_boxes', 'DELETE', null, box); }
+          if (!box.gold && !box.items.length) { lootBoxes.delete(box.id); emitPgChange('loot_boxes', 'DELETE', null, cloneBox(box)); }
           return { data: { ok: true, gold: amt, total_gold: ch.gold }, error: null };
         }
-        const idx = box.items.findIndex((x) => Number(x.num) === pnum);
+        const idx = box.items.findIndex((x) => x && Number(x.num) === pnum);
         if (idx < 0) return { data: { ok: false, reason: 'Item already taken.' }, error: null };
         const entry = box.items[idx];
         const it = getItem(entry.num);
@@ -1628,17 +1638,40 @@
         if (slotTarget == null) return { data: { ok: false, reason: 'Your inventory is full.' }, error: null };
         box.items.splice(idx, 1);
         if (typeof slotTarget === 'object') slotTarget.count = (slotTarget.count || 1) + (entry.count || 1);
-        else inv.push({ slot: slotTarget, item_num: entry.num, count: entry.count || 1, durability: it?.duration || 1000, sure_sn: null, bitis: null, kiralik: false, kilit_hash: null });
+        else inv.push({ slot: slotTarget, item_num: Number(entry.num), count: entry.count || 1, durability: it?.duration || 1000, sure_sn: null, bitis: null, kiralik: false, kilit_hash: null });
         saveStore();
-        if (!box.gold && !box.items.length) { lootBoxes.delete(box.id); emitPgChange('loot_boxes', 'DELETE', null, box); }
-        return { data: { ok: true, name: it?.name || entry.name || 'Item', alici: ch.id, alici_ad: ch.name }, error: null };
+        const itemName = String(it?.name || entry.name || `Item #${entry.num}`);
+        if (!box.gold && !box.items.length) { lootBoxes.delete(box.id); emitPgChange('loot_boxes', 'DELETE', null, cloneBox(box)); }
+        return { data: { ok: true, name: itemName, alici: ch.id, alici_ad: ch.name }, error: null };
+      }
+      case 'pet_topla':
+      case 'loot_oto': {
+        const ch = args.p_char ? findChar(args.p_char) : findChar(loadStore().characters[0]?.id);
+        const box = lootBoxes.get(Number(args.p_box));
+        if (!ch || !box) return { data: { ok: false }, error: null };
+        const gold = Number(box.gold) || 0;
+        if (gold > 0) { ch.gold = (Number(ch.gold) || 0) + gold; box.gold = 0; }
+        const alinan = [], kalanItems = [];
+        const inv = getCharInv(ch.id);
+        for (const entry of (box.items || []).filter(Boolean)) {
+          const it = getItem(entry.num);
+          const slotTarget = findFreeBagSlot(inv, (it?.countable || 0) > 0 ? entry.num : 0);
+          if (slotTarget == null) { kalanItems.push(entry); continue; }
+          if (typeof slotTarget === 'object') slotTarget.count = (slotTarget.count || 1) + (entry.count || 1);
+          else inv.push({ slot: slotTarget, item_num: Number(entry.num), count: entry.count || 1, durability: it?.duration || 1000, sure_sn: null, bitis: null, kiralik: false, kilit_hash: null });
+          alinan.push({ num: Number(entry.num), name: String(it?.name || entry.name || `Item #${entry.num}`) });
+        }
+        box.items = kalanItems;
+        saveStore();
+        if (!box.gold && !box.items.length) { lootBoxes.delete(box.id); emitPgChange('loot_boxes', 'DELETE', null, cloneBox(box)); }
+        return { data: { ok: true, gold, total_gold: ch.gold, alinan, kalan: box.items.length }, error: null };
       }
       case 'loot_cop': {
         const box = lootBoxes.get(Number(args.p_box));
         if (!box) return { data: { ok: false }, error: null };
         const rem = box.items.splice(Number(args.p_idx), 1)[0];
-        if (!box.gold && !box.items.length) { lootBoxes.delete(box.id); emitPgChange('loot_boxes', 'DELETE', null, box); }
-        return { data: { ok: true, name: rem?.name || 'Item' }, error: null };
+        if (!box.gold && !box.items.length) { lootBoxes.delete(box.id); emitPgChange('loot_boxes', 'DELETE', null, cloneBox(box)); }
+        return { data: { ok: true, name: String(rem?.name || 'Item') }, error: null };
       }
 
       // ---- NPC Shop / Warehouse / Repair / Anvil / Warp ----
@@ -2331,9 +2364,12 @@
               }).catch(() => {});
             }
             if (name === 'oyun:genel') {
-              for (const l of ch._prListeners) {
-                if (l.event === 'sync') queueMicrotask(() => { try { l.cb(); } catch {} });
-              }
+              const syncFn = () => {
+                for (const l of ch._prListeners) {
+                  if (l.event === 'sync') queueMicrotask(() => { try { l.cb(); } catch {} });
+                }
+              };
+              ensureData().then(() => { ensureBotEngine(); syncFn(); }).catch(syncFn);
             }
             return ch;
           },

@@ -5,9 +5,9 @@ import { KO_VARSAYILAN } from './secenek-ko.js';
 
 export const DEFAULTS = {
   ui: 100,            // arayüz ölçeği % (50–150): tüm arayüz tek parça (çubuklar, sohbet, işlem bilgileri, pencereler)
-  quality: 'yuksek',  // görüntü kalitesi
-  mode: 'klasik',     // görünüm modu (varsayılan Klasik KO: oyunun kendi canlı renkleri)
-  bright: 100, blur: 0, sharp: 0, clarity: 0, r: 100, g: 100, b: 100,   // r/g/b: renk kanalı kazancı %
+  quality: 'ultra',   // Full HD varsayılan görüntü kalitesi
+  mode: 'klasik',     // görünüm modu (varsayılan Klasik KO: canlı net renkler)
+  bright: 102, blur: 0, sharp: 12, clarity: 6, r: 100, g: 100, b: 100,   // r/g/b: renk kanalı kazancı %
   muzik: 60, muzikAcik: true,   // KO bölge müziği (muzik.js)
   efektSes: 80, efektSesAcik: true,   // KO ses efektleri (ses.js: vuruş, yetenek, iksir, ayak sesi)
   // DirectX (KO Option: DX-9 / DX-11). DX-11: HDR ton eşleme, ışık parlaması, atmosferik pus, yumuşak gölge
