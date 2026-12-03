@@ -32,7 +32,7 @@ function dxtTexture(bin, t, alpha) {
     if (t.rt) {   // mip zinciri arka planda üretilir, hazır olunca doku güncellenir
       const [o, l] = t.levels[0];
       mipChain(new Uint8Array(bin, o, l), t.fmt, t.w, t.h, { split: t.split, punch: t.fmt === 'dxt1' && alpha, cutoff: alpha ? 128 : 0 })
-        .then((mips) => { tex.mipmaps = mips; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.needsUpdate = true; });
+        .then((mips) => { if (mips?.length > 1) { tex.mipmaps = mips; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.needsUpdate = true; } });
     }
   } else {
     const [o, l, w, h] = t.levels[0];
@@ -253,9 +253,10 @@ function instantiate(rig, race, look) {  const bones = rig.joints.map(() => { co
   rig.info.parts.forEach((p, i) => {
     // KO malzeme bayrakları (CN3CPart::Render): saydam karışım / çift yüz / ışıksız; alfa testi D3DCMP_GREATER 0 (yalnız tam saydam pikseller atılır)
     const rf = PART_RF[p.part];
+    const col = rig.textures[i] ? 0xffffff : 0x6a5846;
     const mat = rf == null
-      ? new THREE.MeshLambertMaterial({ map: rig.textures[i], alphaTest: p.alpha ? 0.5 : 0, alphaToCoverage: !!p.alpha, side: THREE.FrontSide })
-      : new (rf & 64 ? THREE.MeshBasicMaterial : THREE.MeshLambertMaterial)({ map: rig.textures[i], alphaTest: rf & 1 ? 0.01 : (p.alpha ? 0.04 : 0), transparent: !!(rf & 1), depthWrite: !(rf & 1), side: rf & 4 ? THREE.DoubleSide : THREE.FrontSide });
+      ? new THREE.MeshLambertMaterial({ color: col, map: rig.textures[i], alphaTest: p.alpha ? 0.5 : 0, alphaToCoverage: !!p.alpha, side: THREE.FrontSide })
+      : new (rf & 64 ? THREE.MeshBasicMaterial : THREE.MeshLambertMaterial)({ color: col, map: rig.textures[i], alphaTest: rf & 1 ? 0.01 : (p.alpha ? 0.04 : 0), transparent: !!(rf & 1), depthWrite: !(rf & 1), side: rf & 4 ? THREE.DoubleSide : THREE.FrontSide });
     const mesh = new THREE.SkinnedMesh(rig.geos[i], mat);
     if (rf & 1) mesh.renderOrder = 3;
     mesh.bindMode = THREE.DetachedBindMode;

@@ -11,10 +11,23 @@ import { fxEkle } from './fx.js';
 function resolveMonKey(pid, name) {
   const n = String(name || '').toLowerCase(), p = Number(pid) || 0;
   if (p === 700 || p === 3100 || /worm|crawler|snatcher|leech|maggot/.test(n)) return 'mob_worm';
-  if (p === 800 || p === 810 || /bandicoot|panzer/.test(n)) return 'mob_bandicoot';
-  if (p === 100 || p === 2010 || /kecoon|kekuri|kobold|bugbear|pooka/.test(n)) return 'mob_kecoon';
-  if ([500, 506, 600, 610].includes(p) || /werewolf|lycan|wolf|lobo|lupus|lycaon|smilodon|blood don/.test(n)) return 'mob_wolf';
-  if (p === 300 || /gavolt|gloomwing/.test(n)) return 'mob_gavolt';
+  if (p === 800 || p === 810 || /bandicoot|panzer|solid bin/.test(n)) return 'mob_bandicoot';
+  if (p === 100 || p === 2010 || /kecoon|kekuri|kobold|bugbear|pooka|goblin/.test(n)) return 'mob_kecoon';
+  if (p === 200 || p === 210 || /bulcan|bulture|keilan|shilan|lutterslan/.test(n)) return 'mob_bulcan';
+  if (p === 300 || /gavolt|gloomwing|spoiler/.test(n)) return 'mob_gavolt';
+  if (p === 400 || /glyptodont|ganesa|stegodon|mastodon|megarodon/.test(n)) return 'mob_glyptodont';
+  if (p === 600 || /smilodon|machirodus|meganthereon|saber tooth/.test(n)) return 'mob_smilodon';
+  if ([500, 506, 610].includes(p) || /werewolf|lycan|wolf|lobo|lupus|lycaon|blood don|loup|shadow seeker|dark eyes|hell hound|gloom.*hound|blood seeker|barrkk|barkirra/.test(n)) return 'mob_wolf';
+  if ([900, 907, 3400].includes(p) || /scorpion|stinger|shaula|lesath|antares|paralyzer|black widow/.test(n)) return 'mob_scorpion';
+  if ([1000, 1200, 1201, 2001].includes(p) || /zombie|rotten eyes|undying|hyde|baron|cardinal|scolar|bishop|phantom|wraith|duke|bach/.test(n)) return 'mob_zombie';
+  if ([1100, 1101, 1102, 3500, 3700, 4500].includes(p) || /skeleton|death knight|ash knight|dragon tooth|bone collect|reaper|lich|specter/.test(n)) return 'mob_skeleton';
+  if ([1300, 1310, 1400, 1410, 1701].includes(p) || /troll|kongau|garuna|haunga|samma|riote|atross|attila|javana|acer/.test(n)) return 'mob_dun_trol';
+  if ([1601, 1606, 1631, 1636, 1637, 1638].includes(p) || /orc|uruk|ghost warrior/.test(n)) return 'mob_karus';
+  if (p === 2000 || /lamia|lamiros|lamentation|snake queen/.test(n)) return 'mob_ramia';
+  if (p === 2100 || p === 3000 || /deruvish|apostle|fallen angel/.test(n)) return 'mob_deruvisy';
+  if (p === 2200 || p === 4100 || /harpy|falcon|hornet/.test(n)) return 'mob_harppy';
+  if ([2400, 3600, 5100, 5200].includes(p) || /golem|talos|dark stone|flame rock|ancient|treant/.test(n)) return 'mob_golem';
+  if ([2600, 2800, 2801, 3800].includes(p) || /centaur|mare|manticore/.test(n)) return 'mob_centaur';
   return null;
 }
 function monArchetype(tpl) {
