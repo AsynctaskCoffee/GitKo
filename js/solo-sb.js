@@ -278,6 +278,9 @@
       storeCache.users = defaultStore().users;
     }
     if (!storeCache.characters) storeCache.characters = [];
+    for (const c of storeCache.characters) {
+      if (Number(c.class) >= 100) c.class = Number(c.class) % 100;
+    }
     if (!storeCache.inventory) storeCache.inventory = {};
     if (!storeCache.warehouse) storeCache.warehouse = {};
     if (!storeCache.repurchase) storeCache.repurchase = {};
@@ -501,8 +504,9 @@
     const totInt = (Number(ch.intel) || 50) + intB;
     const totCha = (Number(ch.cha) || 50) + chaB;
 
-    const cc = DATA?.db?.coef?.[ch.class] || DATA?.db?.coef?.[101] || { hp: 0.0015, mp: 0.001, sp: 0.0015, ac: 1, sword: 0.00013 };
     const clsSub = baseClassCode(ch.class);
+    const coefKey = (Number(ch.nation) || 1) * 100 + clsSub;
+    const cc = DATA?.db?.coef?.[coefKey] || DATA?.db?.coef?.[ch.class] || DATA?.db?.coef?.[101] || { hp: 0.0015, mp: 0.001, sp: 0.0015, ac: 1, sword: 0.00013 };
     const isRogue = [2, 7, 8].includes(clsSub);
     const isMage = [3, 9, 10].includes(clsSub);
     const isPriest = [4, 11, 12].includes(clsSub);
@@ -1162,7 +1166,7 @@
         const race = Number(args.p_race) || 12;
         const nation = race <= 6 ? 1 : 2;
         const clsSub = Number(args.p_class) || 1;
-        const classCode = nation * 100 + clsSub;
+        const classCode = clsSub;
         const id = store.nextCharId++;
         const ch = {
           id,
@@ -1279,11 +1283,10 @@
         const ch = findChar(args.p_char);
         if (!ch) return { data: { ok: false, mesaj: 'Character not found.' }, error: null };
         if ((ch.level || 1) < 10) return { data: { ok: false, mesaj: 'You must be at least level 10 to unlock your job specialty.' }, error: null };
-        const nat = Math.floor(ch.class / 100) * 100 || 100;
         const sub = baseClassCode(ch.class);
         const promo = { 1: 5, 2: 7, 3: 9, 4: 11, 13: 14, 5: 6, 7: 8, 9: 10, 11: 12, 14: 15 };
         if (promo[sub] && ((sub < 5 || sub === 13) || (ch.level || 1) >= 60)) {
-          ch.class = nat + promo[sub];
+          ch.class = promo[sub];
           const sp = (ch.skill_points ||= { serbest: 0, 5: 0, 6: 0, 7: 0, 8: 0 });
           const expected = Math.max(0, ((ch.level || 1) - 9) * 2);
           const cur = (sp.serbest || 0) + (sp[5] || 0) + (sp[6] || 0) + (sp[7] || 0) + (sp[8] || 0);
@@ -2144,8 +2147,37 @@
       case 'oyuncu_envanter':
       case 'web_gm_haritalar':
       case 'web_gm_kullanicilar':
+      case 'web_gm_chaotic':
+      case 'web_gm_ms_droplar':
+      case 'web_gm_sandik':
       case 'gm_destek_liste':
       case 'gm_kc_kod_liste':
+      case 'mail_listem':
+      case 'gorev_listem':
+      case 'arkadas_liste':
+      case 'basarim_liste':
+      case 'basarim_kontrol':
+      case 'donusum_liste':
+      case 'gm_liste':
+      case 'gm_boyut_liste':
+      case 'gm_etkinlik_liste':
+      case 'gm_item_grup_liste':
+      case 'gm_konum_liste':
+      case 'gm_maden_liste':
+      case 'gm_oto_duyuru_liste':
+      case 'gm_oyuncu_liste':
+      case 'gm_oyuncu_esyalar':
+      case 'gm_start_items':
+      case 'gm_mg_cezalar':
+      case 'gm_mg_olaylar':
+      case 'gm_iz_ara':
+      case 'kral_adaylar':
+      case 'parti_ara_liste':
+      case 'proje_ag_liste':
+      case 'proje_guncellemeler':
+      case 'proje_liste':
+      case 'skill_preset_liste':
+      case 'stat_preset_liste':
         return { data: [], error: null };
       default:
         return { data: { ok: true }, error: null };

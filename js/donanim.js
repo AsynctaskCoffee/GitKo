@@ -7,7 +7,7 @@ import { loadGearMeta, gearMeta, createPlug, createGearPart, loadKanatMeta, kana
 let KAYNAK = null, EFEKT = {}, UZAK = '', ORG_FX = {};
 export async function loadDonanim(remoteBase) {
   UZAK = remoteBase || '';
-  if (FXM && UZAK) fxEkle(`${UZAK}/fxperi`).catch(() => {});
+  if (FXM && UZAK) fxEkle('./assets/fxperi').catch(() => {});
   const [k] = await Promise.all([
     fetch('./assets/esya/kaynak.json').then((r) => r.json()).catch(() => ({})),
     fetch('./assets/esya/kaynak-ext.json').then((r) => r.json()).then((e) => (KEXT = e)).catch(() => ({})),

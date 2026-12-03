@@ -1,13 +1,15 @@
 // GitKo dosya önbelleği (launcher + tam çevrimdışı mod). HTML sayfaları, oyun dosyaları (assets/, js/, vendor/, zones/, k2d/, css)
 // ve launcher önbelleği Cache Storage üzerinden verilir; ilk ziyaret sonrası tamamen internetsiz (offline) oynanabilir.
-const CACHE = 'ko-dosyalar-v1';
+const CACHE = 'ko-dosyalar-v2';
 const DEPO = 'https://vnlevnlsyyqkofnplzdm.supabase.co/storage/v1/object/public/zones/';
 const KOK = new URL('.', self.location.href);
 const KOK_YOL = KOK.pathname;
 let MAN = null, manV = '', manT = 0, manP = null;
 
 self.addEventListener('install', () => self.skipWaiting());
-self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
+self.addEventListener('activate', (e) => e.waitUntil(
+  caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())
+));
 
 const goreliYol = (u) => (u.origin === KOK.origin && u.pathname.startsWith(KOK_YOL) ? u.pathname.slice(KOK_YOL.length) : '');
 const siteDosyasi = (u) => /^(assets|js|vendor|zones|k2d)\/|^(client|panel)\.css$|^(index|launcher|oyun|magaza|envanter)\.html$/.test(goreliYol(u));

@@ -17,8 +17,8 @@ import { loadSky, buildSky } from './sky.js';
 const INTRO = {
   // KO 2369 (deadsoft) giriş haritaları: iki ulusta da aynı yerleşim — ordugâh, ulus geçidi (X 142, Z 122) ve arkada kale.
   // Karakterler geçidin doğusunda (X 148, Z 122,5), kamera doğuda: geçit, çadırlar ve kale sancakları karakterlerin arkasında.
-  1: { zone: 'karus_intro', at: [148, 122.5], cam: [1, 0], fly: [[10, 26, 34], [0, 1, -8]] },
-  2: { zone: 'elmorad_intro', at: [148, 122.5], cam: [1, 0], fly: [[10, 26, 34], [0, 1, -8]] },
+  1: { zone: 'karus_intro', at: [148, 122.5], cam: [1, 0], fly: [[4, 8, 16], [0, 1, -2]] },
+  2: { zone: 'elmorad_intro', at: [164, 122.5], cam: [1, 0], fly: [[4, 8, 16], [0, 1, -2]] },
 };
 // KO CGameProcCharacterSelect yerleşimi (yerel: orta karakter orijinde, kamera +z'de)
 // Karus: göz (0,-0.2,7.4) bakış (0,-0.4,0), karakterler y -1.16: orta (0,2.72) 0°, sol (1.86,2.1) 42°, sağ (-1.9,2.1) -42°; kamera sola 0.75 / sağa 0.77 nokta çarpımına kadar döner
@@ -218,8 +218,8 @@ export async function runLobby({ sb, session, chrBase = './assets/chr' }) {
   function startFly() {
     if (!stage.group) return;
     if (kyAktif()) { const hedef = kyDurak; kyOyna(KYOL.giris); if (hedef > 0 && kyol) kyol.sonra = KYOL.gecis[`0-${hedef}`]; return; }   // seçili karakter ilk değilse uçuştan sonra ona geçer   // KO: camera1 — uzaktan ilk karakterin önüne süzülür
-    const c = INTRO[stage.nation] || {}, [f, l] = c.fly || [[6, 42, 24], [0, 0, -18]];   // ulusa göre engelsiz başlangıç
-    stage.fly = { t0: clock.elapsedTime, dur: 4.5, orbit: c.orbit, from: new THREE.Vector3(...f), look: new THREE.Vector3(...l) };
+    const c = INTRO[stage.nation] || {}, [f, l] = c.fly || [[4, 8, 16], [0, 1, -2]];   // ulusa göre engelsiz başlangıç
+    stage.fly = { t0: clock.elapsedTime, dur: 1.6, orbit: c.orbit, from: new THREE.Vector3(...f), look: new THREE.Vector3(...l) };
     flyPose(stage.fly, 0);
   }
   function flyPose(f, k) {
@@ -248,7 +248,8 @@ export async function runLobby({ sb, session, chrBase = './assets/chr' }) {
   let kamAci = 0, kamHedef = 0, kamKo = false;   // KO seçim kamerası: pivot çevresinde açı (rad)
   // KO 2369 (deadsoft ChrSelect\Data\cameraN.n3camera): seçim kamerası kayıtlı yollarla hareket eder — giriş uçuşu (camera1) ve
   // karakterler arası geçişler (camera2–13), 30 kare/sn; göz / bakış noktaları KO dünya koordinatlarında. Karakterler her duraktan bakılan doğrultuda durur.
-  let KYOL = null; fetch('./assets/secim-kamera.json').then((r) => (r.ok ? r.json() : null)).then((j) => { KYOL = j; }).catch(() => {});
+  // OpenKO 1.298 karus_intro/elmorad_intro: use built-in KO_SECIM + KAM framing instead of 2369 camera path
+  const KYOL = null;
   const KY_YAKLAS = 0.8;   // (7.11) kamera bakış yönünde bu kadar öne alınır (karakterler ekrana daha yakın)
   const KY_UZAK = 4.7;   // duraktan karaktere uzaklık (KO 1.298 seçim çerçevesi: göz → karakter 4,7 m)
   let kyol = null, kyDurak = 0;   // oynayan yol { k: kamera, t0 } ve kameranın durduğu durak
@@ -953,7 +954,8 @@ export async function runLobby({ sb, session, chrBase = './assets/chr' }) {
         actors.push({ api, slot: s, holder, hit });
       }
       // (7.11) karakterler donanımları (zırh, silah, efekt) takılmış olarak görünür: yükleme ekranı bunu bekler (en çok 15 sn)
-      await Promise.race([giydir().catch((e) => console.warn('seçim ekranı donanım', e)), new Promise((r) => setTimeout(r, 15000))]);
+      await Promise.race([giydir().catch((e) => console.warn('seçim ekranı donanım', e)), new Promise((r) => setTimeout(r, 3000))]);
+      arrange();
       for (const a of actors) a.holder.visible = true;
     }
     // seçim ekranı: yalnızca zırh ve silahlar (yuva 0-13) — kostüm, kanat, pathos gösterilmez
@@ -1102,7 +1104,7 @@ export async function runLobby({ sb, session, chrBase = './assets/chr' }) {
         if (yer) { holder.position.copy(yer.p); holder.rotation.y = yer.ry; } else { holder.position.y = stageHeight(0, 0); holder.rotation.y = Math.PI; }
         scene.add(holder);
         preview = { api, holder, spin: 0, yerinde: !!yer, cls: st.cls, race: st.race };
-        await Promise.race([vitrinGiydir(api, st.race, st.cls, () => my === token, { kaskYok: st.kaskYok }).catch((e) => console.warn('önizleme donanımı', e)), new Promise((r) => setTimeout(r, 15000))]);
+        await Promise.race([vitrinGiydir(api, st.race, st.cls, () => my === token, { kaskYok: st.kaskYok }).catch((e) => console.warn('önizleme donanımı', e)), new Promise((r) => setTimeout(r, 3000))]);
         if (my !== token) { efektBirak(api, st.race); scene.remove(holder); return; }
         if (eski) { efektBirak(eski.api, eski.race); scene.remove(eski.holder); }   // (7.11) eski önizlemenin silah efektleri havada kalmasın
         holder.visible = true;   // KO: karakter önden, dönmeden durur (◀ ▶ ile çevrilir)
