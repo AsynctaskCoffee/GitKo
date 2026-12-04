@@ -1,4 +1,4 @@
-// (7.11) GM → Proje yönetimi → Ağ grafiği: MineKO'nun altyapı / sunucu / güvenlik / oyun / sistem bileşenleri ve aralarındaki bağımlılıklar.
+// (7.11) GM → Proje yönetimi → Ağ grafiği: GitKo'nun altyapı / sunucu / güvenlik / oyun / sistem bileşenleri ve aralarındaki bağımlılıklar.
 // Veri sunucuda (proje_ag_dugum, proje_ag_bag, proje_ag_log; RPC proje_ag_*, yalnız GM). Bir bileşen değişince "Değişti" işaretlenir;
 // ona bağlı olan (etkilenen) her şey grafikte "kontrol" halkasıyla görünür, doğrulanınca "Sağlam" yapılır — böylece bir yerde yapılan
 // değişiklik diğer tarafları fark edilmeden bozmaz. Düğümler sürüklenir (konum kaydedilir), boş alan sürüklenerek kaydırılır, tekerlek /

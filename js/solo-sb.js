@@ -2168,12 +2168,78 @@
         }
         return { data: { ok: true, metin: txt, at: row.created_at }, error: null };
       }
+      case 'pus_liste': {
+        const kategoriler = [
+          { id: 1, ad: 'Silahlar' },
+          { id: 2, ad: 'Zırhlar' },
+          { id: 3, ad: 'Takılar' },
+          { id: 4, ad: 'Scroll & İksir' },
+          { id: 5, ad: 'Kostüm & Kanat' },
+          { id: 6, ad: 'Pet & Genie' },
+        ];
+        const esyalar = [];
+        let pid = 1;
+        const addPus = (kat_id, num, adet = 1) => esyalar.push({ id: pid++, kat_id, num, fiyat: 0, adet });
+        // Curated popular KO items (all 0 KC / FREE)
+        [152010008, 112010008, 122010008, 182010008, 162010008, 172010008, 132010008, 142010008,
+         111010008, 151010008, 121010008, 181010008, 161010008, 171010008].forEach((n) => addPus(1, n, 1));
+        [206001008, 206002008, 206003008, 206004008, 206005008,
+         246001008, 246002008, 246003008, 246004008, 246005008,
+         266001008, 266002008, 266003008, 266004008, 266005008,
+         286001008, 286002008, 286003008, 286004008, 286005008].forEach((n) => addPus(2, n, 1));
+        [310110003, 310120003, 320110003, 330110003, 340110003, 310310003, 320310003, 330310003].forEach((n) => addPus(3, n, 1));
+        [389010000, 389014000, 389018000, 389020000, 391010000, 800014000, 800015000, 800016000].forEach((n) => addPus(4, n, 10));
+        [508001000, 508002000, 508471000, 508472000, 900455000, 900456000].forEach((n) => addPus(5, n, 1));
+        [700001000, 700002000, 810001000, 810002000].forEach((n) => addPus(6, n, 1));
+        // Also include up to 120 items from loaded itemsCache so PUS is rich
+        if (itemsCache) {
+          const seen = new Set(esyalar.map((e) => e.num));
+          let extra = 0;
+          for (const it of itemsCache.values()) {
+            if (extra >= 120) break;
+            const num = Number(it.num);
+            if (!num || seen.has(num)) continue;
+            seen.add(num);
+            const k = Number(it.kind) || 0;
+            const kat = k >= 10 && k <= 75 ? 1 : k >= 210 && k <= 245 ? 2 : k >= 310 && k <= 340 ? 3 : 4;
+            addPus(kat, num, 1);
+            extra++;
+          }
+        }
+        return { data: { kategoriler, esyalar, kc: 999999, bc: 999999, beta: false }, error: null };
+      }
+      case 'pus_al': {
+        const cid = Number(params.p_cid || currentChar()?.id || 1);
+        const itemsToBuy = Array.isArray(params.p_sepet)
+          ? params.p_sepet
+          : [{ id: Number(params.p_id || 0), adet: Number(params.p_adet || 1) }];
+        const { data: pusData } = await this.rpc('pus_liste', {});
+        const map = new Map((pusData?.esyalar || []).map((e) => [e.id, e]));
+        const inv = readTable('inventory');
+        for (const req of itemsToBuy) {
+          const pe = map.get(Number(req.id));
+          if (!pe) continue;
+          const used = new Set(inv.filter((r) => r.character_id === cid && r.slot >= 14 && r.slot < 42).map((r) => r.slot));
+          let freeSlot = -1;
+          for (let s = 14; s < 42; s++) if (!used.has(s)) { freeSlot = s; break; }
+          if (freeSlot < 0) return { data: null, error: { message: 'Çantanız dolu!' } };
+          inv.push({
+            id: nextId('inventory'),
+            character_id: cid,
+            slot: freeSlot,
+            item_num: pe.num,
+            count: Math.max(1, (pe.adet || 1) * (Number(req.adet) || 1)),
+            durability: 10000,
+          });
+        }
+        writeTable('inventory', inv);
+        return { data: { ok: true, kc: 999999, bc: 999999 }, error: null };
+      }
       case 'npc_gorev_liste':
       case 'chaotic_liste':
       case 'chaotic_droplar':
       case 'uretim_liste':
       case 'kira_liste':
-      case 'pus_liste':
       case 'destek_cevaplar':
       case 'hedef_etkiler':
       case 'esya_varyant':
@@ -2330,6 +2396,17 @@
                   pel: { k: b.clan, v: 1 },
                 }];
               }
+            } else if (beNow) {
+              const zm = /^bolge:([^:]+):k\d+$/.exec(name);
+              if (zm) {
+                const zId = resolveZoneId(zm[1]);
+                for (const b of beNow.getZoneBots(zId)) {
+                  out[String(b.id)] = [{
+                    id: b.id, name: b.name, nation: b.nation, race: b.race, face: b.face || 0, hair: b.hair || 0,
+                    cls: b.cls, level: b.level, zone: b.zone, gm: 0, gear: b.gear || [],
+                  }];
+                }
+              }
             }
             return out;
           },
@@ -2361,7 +2438,11 @@
             if (zm) {
               ensureData().then(() => {
                 const b = ensureBotEngine();
-                b?.onZoneSubscribed(resolveZoneId(zm[1]));
+                const zId = resolveZoneId(zm[1]);
+                b?.onZoneSubscribed(zId);
+                for (const l of ch._prListeners) {
+                  if (l.event === 'sync') queueMicrotask(() => { try { l.cb(); } catch {} });
+                }
               }).catch(() => {});
             }
             if (name === 'oyun:genel') {

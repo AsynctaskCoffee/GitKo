@@ -1,5 +1,5 @@
 // KO Power-Up Store (KO'da web sayfası olarak açılan mağaza; kullanıcının verdiği KO PUS görünümü örnek alındı):
-// üstte Knight Cash / Bonus Cash, ortada MineKO logosu, sağda "Item Ad" araması + Ara / Kod Yukle / Bayiler;
+// üstte Knight Cash / Bonus Cash, ortada GitKo logosu, sağda "Item Ad" araması + Ara / Kod Yukle / Bayiler;
 // 7 sekme (All Items + sunucudaki 6 başlık), 5×4 eşya kutusu (ikon, ad, Price, Quantity, Purchase), altta sayfa okları.
 // Satın alma Knight Cash ile (sunucu pus_al), eşya çantaya gelir. Başlıklar / fiyatlar sunucu pus_kategori + pus_esya.
 import { loadMeta, fromDb, iconHtml, tooltipHtml } from './esya.js';

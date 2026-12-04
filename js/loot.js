@@ -21,9 +21,20 @@ export async function startLoot({ sb, character, world, state, player, hud, came
     hit.position.y = 0.45; g.add(hit); g.userData.hit = hit;
     if (hasNpc(CHEST)) createNpc(CHEST).then((m) => { if (m) { m.group.scale.setScalar(0.55); g.add(m.group); g.userData.model = m; } }).catch(() => {});
     else {
-      const b = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.6, 0.6), new THREE.MeshLambertMaterial({ color: 0x7a4a1c }));
-      b.position.y = 0.3; g.add(b);
-      const l = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.12, 0.65), new THREE.MeshLambertMaterial({ color: 0xc89a3a })); l.position.y = 0.62; g.add(l);
+      const wood = new THREE.MeshLambertMaterial({ color: 0x6f4318 });
+      const gold = new THREE.MeshLambertMaterial({ color: 0xd9a83c, emissive: 0x3b2806 });
+      const base = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.44, 0.56), wood);
+      base.position.y = 0.22; g.add(base);
+      const lid = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.86, 12, 1, false, 0, Math.PI), wood);
+      lid.rotation.z = Math.PI / 2; lid.rotation.y = Math.PI / 2; lid.position.y = 0.44; g.add(lid);
+      for (const sx of [-0.28, 0.28]) {
+        const band = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.47, 0.59), gold);
+        band.position.set(sx, 0.23, 0); g.add(band);
+      }
+      const lock = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.16, 0.06), gold);
+      lock.position.set(0, 0.40, 0.29); g.add(lock);
+      const ring = new THREE.Mesh(new THREE.RingGeometry(0.46, 0.60, 24), new THREE.MeshBasicMaterial({ color: 0xffd35a, transparent: true, opacity: 0.45, side: THREE.DoubleSide, depthWrite: false }));
+      ring.rotation.x = -Math.PI / 2; ring.position.y = 0.03; g.add(ring);
     }
     return g;
   }

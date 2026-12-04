@@ -14,8 +14,8 @@ export async function loadDonanim(remoteBase) {
     fetch('./assets/esya/kaynak-ext.json').then((r) => r.json()).then((e) => (KEXT = e)).catch(() => ({})),
     fetch('./assets/esya/efekt.json').then((r) => r.json()).then((e) => (EFEKT = e)).catch(() => ({})),
     fetch('./assets/esya/org-efekt.json').then((r) => r.json()).then((e) => (ORG_FX = e)).catch(() => ({})),
-    hasRemoteStorage ? loadGearMeta(`${remoteBase}/esya`).catch(() => null) : Promise.resolve(null),
-    hasRemoteStorage ? loadKanatMeta(`${remoteBase}/esya`).catch(() => null) : Promise.resolve(null),
+    loadGearMeta(hasRemoteStorage ? `${remoteBase}/esya` : './assets/esya').catch(() => null),
+    loadKanatMeta(hasRemoteStorage ? `${remoteBase}/esya` : './assets/esya').catch(() => null),
   ]);
   KAYNAK = k; return !!gearMeta();
 }
