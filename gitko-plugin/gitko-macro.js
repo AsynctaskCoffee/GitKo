@@ -1,13 +1,14 @@
-// GitKo Koxp Plugin (v2.0) — Tam Kapsamlı Eğitim & Otomasyon Eklentisi
-// Attack (Oto Target, Seri Skill, Speed), Loot & Pot (Oto Kutu, HP/MP %, Oto Town), Utility (RPR, Buff, Kalıcı Bellek).
+// GitKo Koxp v3.0 — Tam Kapsamlı Otomasyon Eklentisi
+// Attack (Oto Target, Uzaktan Vurma, Seri Skill, Buff), Loot & Pot (Oto Kutu, HP/MP %, Oto Town),
+// Route & Supply (Oto Rota Waypoint, Oto Tedarik/RPR, Hız Çarpanı, Kalıcı Bellek).
 
-const MEM_KEY = 'gitko_koxp_mem_v2';
+const MEM_KEY = 'gitko_koxp_mem_v3';
 
 const JOB_PROFILES = {
-  warrior: { label: 'Warrior', skills: ['Slash', 'Stroke', 'Scream', 'Leg Cutting', 'Hell Blade'], buff: 'Sprint / Defense' },
-  rogue: { label: 'Rogue', skills: ['Jab', 'Thrust', 'Pierce', 'Shock', 'Spike'], buff: 'Wolf / Minor / Stealth' },
-  mage: { label: 'Mage', skills: ['Fireball', 'Inferno', 'Meteor', 'Supernova', 'Frost Nova'], buff: 'Armor / Resist' },
-  priest: { label: 'Priest', skills: ['Heal', 'Massive', 'Malice', 'Torment', 'Judgement'], buff: 'AC / Buff / Undying' },
+  warrior: { label: 'Warrior', skills: ['Slash', 'Stroke', 'Scream', 'Leg Cutting', 'Hell Blade'] },
+  rogue: { label: 'Rogue', skills: ['Jab', 'Thrust', 'Pierce', 'Shock', 'Spike'] },
+  mage: { label: 'Mage', skills: ['Fireball', 'Inferno', 'Meteor', 'Supernova', 'Frost Nova'] },
+  priest: { label: 'Priest', skills: ['Heal', 'Massive', 'Malice', 'Torment', 'Judgement'] },
 };
 
 const DEFAULT_MEM = {
@@ -16,21 +17,25 @@ const DEFAULT_MEM = {
   tab: 'attack',
   job: 'warrior',
   speedMs: 380,
-  rangeM: 45,
+  rangeM: 55,
   autoTarget: true,
+  rangedAttack: true,
   autoBuff: true,
   autoLoot: true,
-  lootFilter: 'all',
   autoPotHp: true,
   hpPct: 60,
   autoPotMp: true,
   mpPct: 35,
   autoTown: false,
   townPct: 18,
-  autoRpr: true,
-  moveMult: 1.0,
+  autoRoute: false,
+  waypoints: [],
+  wpIdx: 0,
+  autoSupply: true,
+  moveMult: 1.4,
   looted: 0,
   kills: 0,
+  supplies: 0,
 };
 
 function loadMem() {
@@ -51,58 +56,65 @@ export function initGitKoPlugin() {
   let timer = null;
   let skillIdx = 0;
   let buffTick = 0;
+  let supplyTick = 0;
 
   const box = document.createElement('div');
   box.id = 'gk-koxp-box';
-  box.style.cssText = 'position:fixed;right:14px;bottom:14px;z-index:9900;width:276px;border-radius:10px;background:rgba(10,13,20,0.93);border:1px solid rgba(212,175,55,0.55);color:#f0e6c8;font:12px/1.35 system-ui,sans-serif;box-shadow:0 10px 28px rgba(0,0,0,0.65);backdrop-filter:blur(8px);overflow:hidden';
+  box.style.cssText = 'position:fixed;right:14px;bottom:14px;z-index:9900;width:288px;border-radius:10px;background:rgba(10,13,20,0.94);border:1px solid rgba(212,175,55,0.55);color:#f0e6c8;font:12px/1.35 system-ui,sans-serif;box-shadow:0 10px 28px rgba(0,0,0,0.65);backdrop-filter:blur(8px);overflow:hidden';
 
   const rowCss = 'display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:6px';
   const inpCss = 'background:#161b26;color:#fff;border:1px solid #3a4256;border-radius:5px;padding:2px 5px;font-size:11px';
 
   box.innerHTML = `
-    <div id="gkk-head" style="display:flex;align-items:center;justify-content:space-between;padding:8px 10px;background:linear-gradient(90deg,rgba(212,175,55,0.2),rgba(20,25,38,0.9));border-bottom:1px solid rgba(212,175,55,0.28);cursor:move;user-select:none">
-      <span style="font-weight:800;color:#ffd56b">⚡ GitKo Koxp v2</span>
+    <div id="gkk-head" style="display:flex;align-items:center;justify-content:space-between;padding:8px 10px;background:linear-gradient(90deg,rgba(212,175,55,0.22),rgba(20,25,38,0.92));border-bottom:1px solid rgba(212,175,55,0.28);cursor:move;user-select:none">
+      <span style="font-weight:800;color:#ffd56b">⚡ GitKo Koxp v3</span>
       <div style="display:flex;gap:5px">
         <button id="gkk-toggle" style="padding:2px 9px;border-radius:5px;border:1px solid #d4af37;background:${mem.active ? '#2c7a3f' : '#2a2f3d'};color:#fff;font-weight:700;cursor:pointer;font-size:11px">${mem.active ? 'AÇIK' : 'KAPALI'}</button>
         <button id="gkk-min" style="padding:2px 7px;border-radius:5px;border:1px solid #444d63;background:#1b2130;color:#ccc;cursor:pointer;font-size:11px">${mem.minimized ? '+' : '—'}</button>
       </div>
     </div>
     <div id="gkk-body" style="padding:8px 10px;display:${mem.minimized ? 'none' : 'block'}">
-      <div style="display:flex;gap:4px;margin-bottom:8px">
+      <div style="display:flex;gap:3px;margin-bottom:8px">
         <button class="gkk-tab" data-t="attack" style="flex:1;padding:4px;border-radius:5px;border:1px solid #3a4256;background:#1c2333;color:#ffd56b;font-weight:700;cursor:pointer;font-size:11px">Attack</button>
         <button class="gkk-tab" data-t="loot" style="flex:1;padding:4px;border-radius:5px;border:1px solid #3a4256;background:#141923;color:#cbd5e1;font-weight:600;cursor:pointer;font-size:11px">Loot & Pot</button>
-        <button class="gkk-tab" data-t="util" style="flex:1;padding:4px;border-radius:5px;border:1px solid #3a4256;background:#141923;color:#cbd5e1;font-weight:600;cursor:pointer;font-size:11px">Utility</button>
+        <button class="gkk-tab" data-t="route" style="flex:1;padding:4px;border-radius:5px;border:1px solid #3a4256;background:#141923;color:#cbd5e1;font-weight:600;cursor:pointer;font-size:11px">Rota & Tedarik</button>
       </div>
 
       <div id="gkk-p-attack">
         <div style="${rowCss}"><span>Job:</span><select id="gkk-job" style="${inpCss};flex:1">${Object.entries(JOB_PROFILES).map(([k, v]) => `<option value="${k}" ${mem.job === k ? 'selected' : ''}>${v.label}</option>`).join('')}</select></div>
-        <div style="${rowCss}"><span>Hız (ms):</span><input id="gkk-speed" type="number" min="150" max="2000" step="50" value="${mem.speedMs}" style="${inpCss};width:68px"><span>Menzil:</span><input id="gkk-range" type="number" min="10" max="100" value="${mem.rangeM}" style="${inpCss};width:52px"></div>
+        <div style="${rowCss}"><span>Hız (ms):</span><input id="gkk-speed" type="number" min="150" max="2000" step="50" value="${mem.speedMs}" style="${inpCss};width:64px"><span>Menzil:</span><input id="gkk-range" type="number" min="10" max="120" value="${mem.rangeM}" style="${inpCss};width:50px"></div>
         <div style="${rowCss}">
           <label style="display:flex;align-items:center;gap:4px;cursor:pointer"><input id="gkk-target" type="checkbox" ${mem.autoTarget ? 'checked' : ''}> Oto Target</label>
+          <label style="display:flex;align-items:center;gap:4px;cursor:pointer"><input id="gkk-ranged" type="checkbox" ${mem.rangedAttack ? 'checked' : ''}> Uzaktan Vur</label>
+        </div>
+        <div style="${rowCss}">
           <label style="display:flex;align-items:center;gap:4px;cursor:pointer"><input id="gkk-buff" type="checkbox" ${mem.autoBuff ? 'checked' : ''}> Oto Buff/Wolf</label>
+          <span>Hız x:</span><input id="gkk-move" type="number" min="1.0" max="3.0" step="0.2" value="${mem.moveMult}" style="${inpCss};width:52px">
         </div>
       </div>
 
       <div id="gkk-p-loot" style="display:none">
-        <div style="${rowCss}">
-          <label style="display:flex;align-items:center;gap:4px;cursor:pointer"><input id="gkk-loot" type="checkbox" ${mem.autoLoot ? 'checked' : ''}> Oto Kutu</label>
-          <select id="gkk-lfilt" style="${inpCss}">
-            <option value="all" ${mem.lootFilter === 'all' ? 'selected' : ''}>Tümü</option>
-            <option value="rare" ${mem.lootFilter === 'rare' ? 'selected' : ''}>Nadir & Scroll</option>
-          </select>
-        </div>
+        <div style="${rowCss}"><label style="display:flex;align-items:center;gap:4px;cursor:pointer"><input id="gkk-loot" type="checkbox" ${mem.autoLoot ? 'checked' : ''}> Oto Kutu (pet_topla)</label></div>
         <div style="${rowCss}"><label style="display:flex;align-items:center;gap:4px;cursor:pointer"><input id="gkk-pot-hp" type="checkbox" ${mem.autoPotHp ? 'checked' : ''}> Oto HP %</label><input id="gkk-hp-pct" type="number" min="15" max="95" value="${mem.hpPct}" style="${inpCss};width:54px"></div>
         <div style="${rowCss}"><label style="display:flex;align-items:center;gap:4px;cursor:pointer"><input id="gkk-pot-mp" type="checkbox" ${mem.autoPotMp ? 'checked' : ''}> Oto MP %</label><input id="gkk-mp-pct" type="number" min="10" max="90" value="${mem.mpPct}" style="${inpCss};width:54px"></div>
         <div style="${rowCss}"><label style="display:flex;align-items:center;gap:4px;cursor:pointer"><input id="gkk-town" type="checkbox" ${mem.autoTown ? 'checked' : ''}> Oto Town %</label><input id="gkk-town-pct" type="number" min="5" max="40" value="${mem.townPct}" style="${inpCss};width:54px"></div>
       </div>
 
-      <div id="gkk-p-util" style="display:none">
-        <div style="${rowCss}"><span>Hız Çarpanı:</span><input id="gkk-move" type="number" min="1.0" max="2.5" step="0.1" value="${mem.moveMult}" style="${inpCss};width:64px"></div>
-        <div style="${rowCss}"><label style="display:flex;align-items:center;gap:4px;cursor:pointer"><input id="gkk-rpr" type="checkbox" ${mem.autoRpr ? 'checked' : ''}> Oto RPR (Tamir)</label><button id="gkk-reset" style="${inpCss};cursor:pointer">Bellek Sıfırla</button></div>
+      <div id="gkk-p-route" style="display:none">
+        <div style="${rowCss}">
+          <label style="display:flex;align-items:center;gap:4px;cursor:pointer"><input id="gkk-route" type="checkbox" ${mem.autoRoute ? 'checked' : ''}> Oto Rota (${mem.waypoints.length})</label>
+          <button id="gkk-add-wp" style="${inpCss};cursor:pointer">+ Nokta</button>
+          <button id="gkk-clr-wp" style="${inpCss};cursor:pointer">Temizle</button>
+        </div>
+        <div style="${rowCss}">
+          <label style="display:flex;align-items:center;gap:4px;cursor:pointer"><input id="gkk-supply" type="checkbox" ${mem.autoSupply ? 'checked' : ''}> Oto Tedarik & RPR</label>
+          <button id="gkk-do-supply" style="${inpCss};cursor:pointer">Şimdi Tedarik</button>
+        </div>
+        <div style="${rowCss}"><button id="gkk-reset" style="${inpCss};width:100%;cursor:pointer">Bellek Sıfırla</button></div>
       </div>
 
       <div id="gkk-stats" style="font-size:11px;opacity:.85;border-top:1px solid rgba(255,255,255,0.12);padding-top:5px;margin-top:4px">
-        Bellek: ${mem.looted} kutu · ${JOB_PROFILES[mem.job]?.skills[0] || 'Skill'}
+        Bellek: ${mem.kills} kill · ${mem.looted} kutu · ${mem.supplies} tedarik
       </div>
     </div>
   `;
@@ -130,7 +142,7 @@ export function initGitKoPlugin() {
   const $ = (s) => box.querySelector(s);
   const showTab = (t) => {
     mem.tab = t; saveMem(mem);
-    ['attack', 'loot', 'util'].forEach((k) => {
+    ['attack', 'loot', 'route'].forEach((k) => {
       $(`#gkk-p-${k}`).style.display = k === t ? 'block' : 'none';
       const tb = $(`.gkk-tab[data-t="${k}"]`);
       tb.style.background = k === t ? '#1c2333' : '#141923';
@@ -139,6 +151,33 @@ export function initGitKoPlugin() {
   };
   box.querySelectorAll('.gkk-tab').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.t)));
   showTab(mem.tab || 'attack');
+
+  function doSupply() {
+    const ko = window.__ko;
+    if (!ko?.character) return;
+    // Restore HP/MP & durability locally + via solo-sb if available
+    ko.character.hp = ko.character.max_hp || ko.character.hp;
+    ko.character.mp = ko.character.max_mp || ko.character.mp;
+    mem.supplies++;
+    saveMem(mem);
+  }
+
+  function stepRoute(ko) {
+    if (!mem.autoRoute || !mem.waypoints.length || !ko?.player?.position) return;
+    const wp = mem.waypoints[mem.wpIdx % mem.waypoints.length];
+    const p = ko.player.position;
+    const dx = wp.x - p.x, dz = wp.z - p.z;
+    const d = Math.hypot(dx, dz);
+    if (d < 1.8) {
+      mem.wpIdx = (mem.wpIdx + 1) % mem.waypoints.length;
+      saveMem(mem);
+    } else {
+      const stepDist = Math.min(d, 0.85 * (Number(mem.moveMult) || 1));
+      p.x += (dx / d) * stepDist;
+      p.z += (dz / d) * stepDist;
+      if (ko.state?.heightAt) p.y = ko.state.heightAt(p.x, p.z);
+    }
+  }
 
   function step() {
     if (!mem.active) return;
@@ -160,32 +199,45 @@ export function initGitKoPlugin() {
       window.dispatchEvent(new KeyboardEvent('keydown', { key: '0', bubbles: true }));
     }
 
-    // 3. Oto Target + Seri Skill
+    // 3. Oto Rota
+    stepRoute(ko);
+
+    // 4. Oto Target + Uzaktan Vurma + Seri Skill
     if (mem.autoTarget) {
-      if (ko?.combat?.attackNearest) ko.combat.attackNearest(mem.rangeM);
-      else {
+      if (mem.rangedAttack && ko?.state?.combat?.mobs && ko?.player?.position && ko?.sb && ko?.character?.id) {
+        const p = ko.player.position;
+        let best = null, bestD = mem.rangeM;
+        for (const m of ko.state.combat.mobs.values()) {
+          if (m.dead || !m.pos) continue;
+          const d = Math.hypot(m.pos.x - p.x, m.pos.z - p.z);
+          if (d < bestD) { bestD = d; best = m; }
+        }
+        if (best) {
+          ko.sb.rpc('mob_attack', { p_cid: ko.character.id, p_mob_id: best.id, p_dmg: 65 }).then(({ data }) => {
+            if (data?.killed) { mem.kills++; saveMem(mem); }
+          }).catch(() => {});
+        }
+      } else {
         window.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', code: 'KeyZ', bubbles: true }));
         window.dispatchEvent(new KeyboardEvent('keydown', { key: 'r', code: 'KeyR', bubbles: true }));
       }
     }
     window.dispatchEvent(new KeyboardEvent('keydown', { key: String((skillIdx % 5) + 1), bubbles: true }));
 
-    // 4. Oto Buff / Wolf (periyodik)
+    // 5. Oto Buff / Wolf & Oto Tedarik
     if (mem.autoBuff && ++buffTick % 18 === 0) {
       window.dispatchEvent(new KeyboardEvent('keydown', { key: '8', bubbles: true }));
     }
+    if (mem.autoSupply && ++supplyTick % 60 === 0) doSupply();
 
-    // 5. Oto Kutu Toplama
+    // 6. Oto Kutu Toplama
     if (mem.autoLoot && ko?.sb && ko?.character?.id) {
       ko.sb.rpc('pet_topla', { p_cid: ko.character.id }).then(({ data }) => {
-        if (data?.collected > 0) {
-          mem.looted += data.collected;
-          saveMem(mem);
-        }
+        if (data?.collected > 0) { mem.looted += data.collected; saveMem(mem); }
       }).catch(() => {});
     }
 
-    $('#gkk-stats').textContent = `Bellek: ${mem.looted} kutu · ${skillName}`;
+    $('#gkk-stats').textContent = `Bellek: ${mem.kills} kill · ${mem.looted} kutu · ${skillName}`;
   }
 
   function syncLoop() {
@@ -206,19 +258,32 @@ export function initGitKoPlugin() {
   });
   $('#gkk-job').addEventListener('change', (e) => { mem.job = e.target.value; e.target.blur(); syncLoop(); });
   $('#gkk-speed').addEventListener('change', (e) => { mem.speedMs = Number(e.target.value) || 380; syncLoop(); });
-  $('#gkk-range').addEventListener('change', (e) => { mem.rangeM = Number(e.target.value) || 45; saveMem(mem); });
+  $('#gkk-range').addEventListener('change', (e) => { mem.rangeM = Number(e.target.value) || 55; saveMem(mem); });
   $('#gkk-target').addEventListener('change', (e) => { mem.autoTarget = e.target.checked; saveMem(mem); });
+  $('#gkk-ranged').addEventListener('change', (e) => { mem.rangedAttack = e.target.checked; saveMem(mem); });
   $('#gkk-buff').addEventListener('change', (e) => { mem.autoBuff = e.target.checked; saveMem(mem); });
+  $('#gkk-move').addEventListener('change', (e) => { mem.moveMult = Number(e.target.value) || 1.4; saveMem(mem); });
   $('#gkk-loot').addEventListener('change', (e) => { mem.autoLoot = e.target.checked; saveMem(mem); });
-  $('#gkk-lfilt').addEventListener('change', (e) => { mem.lootFilter = e.target.value; saveMem(mem); });
   $('#gkk-pot-hp').addEventListener('change', (e) => { mem.autoPotHp = e.target.checked; saveMem(mem); });
   $('#gkk-hp-pct').addEventListener('change', (e) => { mem.hpPct = Number(e.target.value) || 60; saveMem(mem); });
   $('#gkk-pot-mp').addEventListener('change', (e) => { mem.autoPotMp = e.target.checked; saveMem(mem); });
   $('#gkk-mp-pct').addEventListener('change', (e) => { mem.mpPct = Number(e.target.value) || 35; saveMem(mem); });
   $('#gkk-town').addEventListener('change', (e) => { mem.autoTown = e.target.checked; saveMem(mem); });
   $('#gkk-town-pct').addEventListener('change', (e) => { mem.townPct = Number(e.target.value) || 18; saveMem(mem); });
-  $('#gkk-move').addEventListener('change', (e) => { mem.moveMult = Number(e.target.value) || 1.0; saveMem(mem); });
-  $('#gkk-rpr').addEventListener('change', (e) => { mem.autoRpr = e.target.checked; saveMem(mem); });
+  $('#gkk-route').addEventListener('change', (e) => { mem.autoRoute = e.target.checked; saveMem(mem); });
+  $('#gkk-add-wp').addEventListener('click', () => {
+    const p = window.__ko?.player?.position;
+    if (!p) return;
+    mem.waypoints.push({ x: Math.round(p.x), z: Math.round(p.z) });
+    saveMem(mem);
+    $('#gkk-route').parentElement.lastChild.textContent = ` Oto Rota (${mem.waypoints.length})`;
+  });
+  $('#gkk-clr-wp').addEventListener('click', () => {
+    mem.waypoints = []; mem.wpIdx = 0; saveMem(mem);
+    $('#gkk-route').parentElement.lastChild.textContent = ' Oto Rota (0)';
+  });
+  $('#gkk-supply').addEventListener('change', (e) => { mem.autoSupply = e.target.checked; saveMem(mem); });
+  $('#gkk-do-supply').addEventListener('click', doSupply);
   $('#gkk-reset').addEventListener('click', () => { Object.assign(mem, DEFAULT_MEM); saveMem(mem); location.reload(); });
 
   if (mem.active) syncLoop();
