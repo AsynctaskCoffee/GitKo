@@ -967,6 +967,14 @@
         }
 
         // Smart Priest / Protector AI: heal injured party bots OR injured friendly player!
+        // Smart HP potion self-preservation for all classes
+        if (b.hp < b.max_hp * 0.42 && now > (b.potCdUntil || 0)) {
+          b.potCdUntil = now + 5000;
+          b.hp = Math.min(b.max_hp, b.hp + Math.round(b.max_hp * 0.28));
+          if (isNear) this.opts.emitZone(b.zone, 'fx', { k: 'o', id: 10011, o: String(b.id), b: 0.7, e: 1.5 });
+          this.sendBotHp(b);
+        }
+
         if (b.bCls === 4 && now > b.healCdUntil) {
           const ally = zoneBots.find((o) => !o.dead && o.nation === b.nation && o.hp < o.max_hp * 0.72 && dist(b.x, b.z, o.x, o.z) <= 24);
           const pMate = player && !pDead && Number(player.nation) === b.nation && (this.isBotWithPlayer(b) || (pDistFromBot < 20 && b.personality === 'friendly')) && (player.hp || 0) < (player.max_hp || 1000) * 0.78;
@@ -1040,9 +1048,9 @@
             return isPvpZone && Number(player.nation) !== b.nation && pDistFromBot < 38;
           };
 
-          // Tactical retreat if critically injured in open world & aggressive bot not cornered
-          if (b.hp < b.max_hp * 0.22 && b.personality === 'tactical') {
-            this.moveTowards(b, b.respawnX, b.respawnZ, 6.8, dt);
+          // Tactical retreat if critically injured in open world
+          if (b.hp < b.max_hp * 0.22) {
+            this.moveTowards(b, b.respawnX, b.respawnZ, 7.0, dt);
             continue;
           }
 

@@ -137,6 +137,13 @@ export async function runLobby({ sb, session, chrBase = './assets/chr' }) {
   const root = document.createElement('div'); root.id = 'lobi'; document.body.append(root);
   const canvas = document.createElement('canvas'); canvas.id = 'lobi-sahne'; root.append(canvas);
   const ui = document.createElement('div'); ui.className = 'lobi-ui'; root.append(ui);
+{ const gmWrap = document.createElement('label');
+  gmWrap.style.cssText = 'position:fixed;left:16px;bottom:16px;z-index:20;display:flex;align-items:center;gap:8px;padding:7px 12px;border-radius:8px;background:rgba(12,15,22,0.82);border:1px solid rgba(212,175,55,0.45);color:#e8d59b;font:600 12px/1 system-ui,sans-serif;cursor:pointer;user-select:none;backdrop-filter:blur(6px)';
+  const cb = document.createElement('input'); cb.type = 'checkbox';
+  try { cb.checked = localStorage.getItem('gitko_gm_mode') === '1'; } catch {}
+  cb.addEventListener('change', () => { try { localStorage.setItem('gitko_gm_mode', cb.checked ? '1' : '0'); } catch {} });
+  gmWrap.append(cb, document.createTextNode('GM Modu (Opsiyonel)'));
+  root.append(gmWrap); }
   const bg = document.createElement('div'); bg.className = 'lobi-arka'; root.insertBefore(bg, canvas);
 
   // ---- 3B sahne (karakter seçimi / oluşturma)

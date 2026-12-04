@@ -919,10 +919,11 @@
         source = be ? [...store.characters, ...be.getAllAsCharacters()] : store.characters;
         break;
       }
-      case 'gms':
-        // In Solo mode, all player characters have GM tools (/tp, /cash, etc.) enabled!
-        source = store.characters.map((c) => ({ char_id: c.id }));
+      case 'gms': {
+        const gmOn = (() => { try { return localStorage.getItem('gitko_gm_mode') === '1'; } catch { return false; } })();
+        source = store.characters.filter((c) => c.is_gm || gmOn).map((c) => ({ char_id: c.id }));
         break;
+      }
       case 'ranking': {
         const be = ensureBotEngine();
         const bots = be ? be.bots.map((b) => ({
@@ -1111,8 +1112,10 @@
         return { data: u.email, error: null };
       }
       case 'web_gm_mi':
-      case 'bakim_giris':
-        return { data: fn === 'bakim_giris' ? { gm: true } : true, error: null };
+      case 'bakim_giris': {
+        const gmOn = (() => { try { return localStorage.getItem('gitko_gm_mode') === '1' || !!currentChar()?.is_gm; } catch { return false; } })();
+        return { data: fn === 'bakim_giris' ? { gm: gmOn } : gmOn, error: null };
+      }
       case 'bakim_durum':
         return { data: false, error: null };
       case 'launcher_dosyalar':
