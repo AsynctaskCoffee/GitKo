@@ -1,65 +1,84 @@
 # GitKo — Tarayıcı Tabanlı 3B MMORPG Motoru ve Eğitim Projesi
 
-**GitKo**, modern web teknolojileri (**Three.js**, **WebGL2**, **ES Modules**, **Service Worker** ve **LocalStorage**) kullanılarak sıfırdan tarayıcı üzerinde çalışacak şekilde tasarlanmış, tamamen **çevrimdışı (offline) oynanabilir** bir 3B MMORPG eğitim ve mimari projesidir.
+> [!IMPORTANT]
+> **YASAL UYARI / DISCLAIMER:**  
+> Bu proje **yalnızca eğitim, araştırma ve web tabanlı 3B grafik/oyun motoru mimarisini inceleme** amacıyla hazırlanmıştır. Herhangi bir resmi oyun, yayıncı veya ticari sunucu ile bağlantısı yoktur; resmi oyun verileri veya sunucu altyapısı içermez. Tüm içerik tamamen ücretsiz, ticari olmayan ve tarayıcı içi çevrimdışı öğrenim amaçlıdır.
 
 ---
 
-## 🎯 Eğitim Amaçları ve Neler Öğrenebilirsiniz?
+## 🎮 Proje Nedir?
 
-Bu proje, büyük ölçekli bir 3B oyunun tarayıcıda nasıl çalıştığını uçtan uca incelemek isteyen geliştiriciler için açık kaynaklı bir laboratuvar niteliğindedir:
-
-1. **İkili (Binary) 3B Varlık İşleme (`js/character.js`, `js/dxt.js`):**
-   - İskelet hiyerarşisi (`joints`), quaternion/vektör anahtar kare interpolasyonu (`SLERP`), GPU/CPU deri ağırlıklandırma (`skinIndex`, `skinWeight`) ve parça birleştirme (`CN3Chr` / `CN3CPart` / `CN3CSkins` mimarisi).
-   - Tarayıcıda S3TC/DXT desteklemeyen cihazlar için saf JavaScript ile **DXT1 / DXT3 / DXT5** doku sıkıştırma çözücüsü (`decodeDXT`) ve arka planda mipmap zinciri üretimi.
-2. **Arazi ve Dünya Oluşturma (`js/terrain.js`, `js/water.js`, `js/objects.js`):**
-   - Yükseklik haritaları (heightmap), çok katmanlı arazi kaplama (splat shading), dinamik su yansımaları, alfa kesimli (alpha-cutout) bitki örtüsü sıralaması ve görüş mesafesi (LOD/fog) optimizasyonu.
-3. **Çevrimdışı Sunucu ve Gerçek Zamanlı Durum Öykünücüsü (`js/solo-sb.js`):**
-   - Harici bir veritabanı veya arka uç sunucusu olmadan `localStorage` üzerinde tablo, RPC (`pus_liste`, `pus_al`, `mob_attack`, `loot_take_num` vb.) ve kanal yayın/abonelik (`Presence` / `Broadcast`) mekanizmalarının nasıl modellendiği.
-4. **Otonom Açık Dünya Yapay Zekâsı (`js/bot-ai.js`):**
-   - 500 adet otonom botun (250 Karus + 250 El Morad) devriye, yaratık avlama, parti kurma, PvP/PK tepkileri, pazar kurma ve bölgeler arası seyahat davranışlarının durum makineleriyle (state machine) yönetimi.
-5. **Savaş, Ganimet ve Mağaza Sistemleri (`js/combat.js`, `js/loot.js`, `js/donanim.js`, `js/pus.js`):**
-   - Hedef seçimi, saldırı menzili/zamanlaması, düşen ganimet sandıkları, donanım (silah/zırh/kanat) bağlama ve ücretsiz Power-Up Store (PUS) entegrasyonu.
+**GitKo**, hiçbir kurulum, eklenti veya harici sunucu gerektirmeden doğrudan modern web tarayıcıları (**WebGL2 / Three.js / ES Modules**) üzerinde çalışan, **%100 çevrimdışı (offline)** oynanabilir bir 3B MMORPG eğitim ve mimari projesidir.
 
 ---
 
-## 🗂️ Proje Mimarisi
+## 🧠 Normalde Masaüstü Olan Bir Oyun Tarayıcıda Nasıl Çalışır?
+
+Geleneksel masaüstü MMORPG'ler **C++ / DirectX** üzerinde çalışır ve özel ikili (binary) dosya formatları kullanır. GitKo, bu masaüstü mimarisini tarayıcı standartlarına şu katmanlarla taşır:
+
+1. **İkili (Binary) 3B Model ve İskelet Dönüşümü (`js/character.js`):**
+   - Masaüstü istemcilerin kullandığı iskelet hiyerarşisi (`joints`), quaternion/vektör animasyon anahtar kareleri (`SLERP`) ve deri ağırlıklandırma (`skinIndex`, `skinWeight`) verileri `.bin` + `meta.json` formatına dönüştürülür.
+   - Tarayıcıda `ArrayBuffer` ve `DataView` ile sıfır kopyalama (zero-copy) prensibiyle okunup doğrudan Three.js `BufferGeometry` ve `SkinnedMesh` nesnelerine bağlanır.
+2. **DirectX Doku (DXT1 / DXT3 / DXT5) Çözücü (`js/dxt.js`):**
+   - Masaüstü oyunlar GPU sıkıştırması için `.dxt` (S3TC) dokuları kullanır. WebGL'in bunu desteklemediği veya mobil cihazların açamadığı durumlarda `decodeDXT` algoritması dokuları saf JavaScript ile RGBA8 piksellere çözer ve arka planda mipmap zinciri üretir.
+3. **Arazi, Su ve Gölgelendiriciler (`js/terrain.js`, `js/water.js`, `js/objects.js`):**
+   - Yükseklik haritaları (heightmap) ve çok katmanlı arazi dokuları özel GLSL fragment/vertex shader'ları ile birleştirilir; alfa kesimli (alpha-cutout) bitki örtüsü ve uzaklık sisi (`VIEW_DIST`, `WORLD_DIST`) ile 60 FPS hedeflenir.
+4. **Sunucusuz Yerel Öykünme (`js/solo-sb.js`, `sw.js`):**
+   - Gerçek bir arka uç (backend) sunucusu yerine `localStorage` üzerinde tablo/RPC öykünücüsü ve `Service Worker` ile çevrimdışı varlık önbelleklemesi yapılır.
+5. **500 Akıllı Açık Dünya Botu (`js/bot-ai.js`):**
+   - Tarayıcı ana döngüsü içinde 250 Karus + 250 El Morad otonom botun devriye, yaratık avlama, parti kurma, pazar kurma ve PvP tepkileri durum makineleri (state machine) ile simüle edilir.
+
+---
+
+## 🌐 Bu Projeyi Gerçek Bir Online Sunucu Olarak Yayınlamak İçin Neler Gerekir?
+
+Şu anki yapı tek oyunculu ve tarayıcı içi (`localStorage`) çalışmaktadır. Projeyi gerçek çok oyunculu (**Online MMORPG**) bir sunucuya dönüştürmek için şu teknik bileşenler gereklidir:
+
+1. **Otoriter Oyun Sunucusu (Authoritative Game Server):**
+   - **Teknoloji:** Düşük gecikmeli **WebSocket** (`uWebSockets.js`, `ws`, Go `gorilla/websocket` veya Rust `tokio-tungstenite`) ya da WebRTC DataChannel.
+   - **Sorumluluk:** Oyuncu hareket doğrulaması (speed-hack önleme), sunucu taraflı hasar/HP/MP hesaplaması, drop/ganimet üretimi ve AI mob/bot döngüsünün merkezi olarak çalıştırılması.
+2. **Veritabanı ve Kalıcılık Katmanı (Persistence):**
+   - **PostgreSQL / Supabase:** Hesaplar, karakterler, envanter, banka, klan ve görev durumları için ilişkisel veritabanı.
+   - **Redis:** Aktif oturumlar, anlık bölge/kanal (zone/channel) durumu, pazar listeleri ve pub/sub mesajlaşması.
+3. **Alan Bazlı Yayın (Spatial / AOI Interest Management):**
+   - Her oyuncuya tüm haritadaki 500+ varlığı göndermek yerine yalnızca görüş menzilindeki (ör. 80–120m yarıçapındaki) oyuncuların ve mobların konum/animasyon paketlerinin (`pos`, `attack`, `chat`) iletilmesi.
+4. **Statik Varlık Dağıtımı (CDN) ve Güvenlik:**
+   - `.bin`, `.png`, harita ve ses dosyalarının **Cloudflare / S3 / GitHub Pages** gibi bir CDN üzerinden sıkıştırılmış (`gzip`/`brotli`) sunulması.
+   - Tüm trafik için **HTTPS / WSS (TLS)**, JWT tabanlı kimlik doğrulama ve sunucu taraflı RPC/paket hız sınırlaması (rate limiting).
+
+---
+
+## 🗂️ Proje Yapısı
 
 ```text
 GitKO/
 ├── index.html          # GitKo portal ana sayfası, sunucu durumu ve karakter girişi
-├── oyun.html           # 3B WebGL oyun istemcisi ve HUD katmanı
-├── magaza.html         # Power-Up Store (PUS) arayüzü
+├── oyun.html           # 3B WebGL oyun istemcisi ve HUD arayüzü
+├── magaza.html         # Power-Up Store (PUS) sayfası
 ├── sw.js               # Çevrimdışı önbellekleme (Service Worker)
-├── ko-manifest.json    # Varlık bütünlüğü ve sürüm manifesti
+├── ko-manifest.json    # Varlık hash'leri ve sürüm manifesti
 ├── js/
-│   ├── main.js         # Oyun döngüsü, kamera, sahne ve ağ/bot senkronizasyonu
-│   ├── solo-sb.js      # Çevrimdışı veritabanı, RPC ve Presence/Broadcast öykünücüsü
+│   ├── main.js         # Ana oyun döngüsü, kamera, sahne ve ağ senkronizasyonu
+│   ├── solo-sb.js      # Çevrimdışı veritabanı, RPC (PUS/Loot/Combat) ve Presence öykünücüsü
 │   ├── bot-ai.js       # 500 akıllı açık dünya bot motoru
-│   ├── character.js    # İskelet, animasyon, DXT doku ve model yükleyici
+│   ├── character.js    # İskelet, animasyon, DXT doku ve 3B model yükleyici
 │   ├── donanim.js      # Silah, zırh, kask, kalkan ve kanat giydirme sistemi
 │   ├── combat.js       # Savaş mekanikleri ve yaratık yapay zekâsı
-│   ├── loot.js         # Düşen ganimet sandıkları ve eşya toplama
+│   ├── loot.js         # Düşen 3B ganimet sandıkları ve eşya toplama
 │   └── pus.js          # Ücretsiz Power-Up Store arayüzü
-└── assets/             # Dönüştürülmüş 3B modeller, dokular, haritalar ve sesler
+└── assets/             # Dönüştürülmüş 3B modeller (.bin), PNG dokular, haritalar ve sesler
 ```
 
 ---
 
 ## 🚀 Yerelde Çalıştırma
 
-Proje statik HTML/JS/Asset yapısındadır; herhangi bir derleme (build) adımı gerektirmez:
+Proje saf statik HTML/JS/Asset yapısındadır; derleme (build) adımı gerektirmez:
 
 ```bash
-# Proje klasöründe basit bir HTTP sunucusu başlatın
 npx serve .
-# veya Python ile
+# veya
 python -m http.server 8080
 ```
 
-Ardından tarayıcıdan `http://localhost:8080` adresini açarak karakter oluşturup doğrudan Moradon dünyasına girebilirsiniz.
-
----
-
-## 📝 Lisans ve Notlar
-
-Bu depo yalnızca **eğitim, araştırma ve web grafik/oyun mimarisi öğrenimi** amacıyla hazırlanmıştır. Tüm oyun içi veriler tarayıcının yerel önbelleğinde (`localStorage`) saklanır ve tamamen ücretsiz/çevrimdışı deneyim sunar.
+Tarayıcıdan `http://localhost:8080` adresini açarak karakter oluşturup doğrudan Moradon dünyasına girebilirsiniz.
