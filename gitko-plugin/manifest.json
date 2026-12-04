@@ -1,0 +1,13 @@
+{
+  "manifest_version": 3,
+  "name": "GitKo External Koxp v2",
+  "version": "2.0.0",
+  "description": "Harici (External) olarak GitKo ve benzeri WebGL KO istemcilerine bağlanan seri skill, oto kutu ve kalıcı bellekli Koxp eklentisi.",
+  "content_scripts": [
+    {
+      "matches": ["*://*/*"],
+      "js": ["gitko-koxp.user.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}
