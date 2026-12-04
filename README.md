@@ -10,6 +10,13 @@
 
 **GitKo**, hiçbir kurulum, eklenti veya harici sunucu gerektirmeden doğrudan modern web tarayıcıları (**WebGL2 / Three.js / ES Modules**) üzerinde çalışan, **%100 çevrimdışı (offline)** oynanabilir bir 3B MMORPG eğitim ve mimari projesidir.
 
+<table>
+  <tr>
+    <td align="center"><img src="assets/screenshots/portal.png" width="320" alt="GitKo Portal"/><br/><sub>GitKo Portal ve Sunucu Durumu</sub></td>
+    <td align="center"><img src="assets/screenshots/moradon.png" width="320" alt="GitKo Moradon 3B"/><br/><sub>Moradon 3B Dünya ve Dokulu Yaratıklar</sub></td>
+  </tr>
+</table>
+
 ---
 
 ## 🧠 Normalde Masaüstü Olan Bir Oyun Tarayıcıda Nasıl Çalışır?
@@ -27,6 +34,15 @@ Geleneksel masaüstü MMORPG'ler **C++ / DirectX** üzerinde çalışır ve öze
    - Gerçek bir arka uç (backend) sunucusu yerine `localStorage` üzerinde tablo/RPC öykünücüsü ve `Service Worker` ile çevrimdışı varlık önbelleklemesi yapılır.
 5. **500 Akıllı Açık Dünya Botu (`js/bot-ai.js`):**
    - Tarayıcı ana döngüsü içinde 250 Karus + 250 El Morad otonom botun devriye, yaratık avlama, parti kurma, pazar kurma ve PvP tepkileri durum makineleri (state machine) ile simüle edilir.
+
+---
+
+## ☁️ Ek Bilgi: Önceki Sürümde Neden Supabase Kullanılmıştı?
+
+Projenin ilk aşamasında hızlı prototipleme amacıyla **Supabase** tercih edilmişti; çünkü:
+- Özel bir Node.js/C++ oyun sunucusu yazmadan **PostgreSQL veritabanı**, **Auth (kimlik doğrulama)**, **Storage (harita/model varlıkları)** ve **Realtime (WebSocket Presence & Broadcast)** özelliklerini tek yerden sunuyordu.
+- Ancak harici bir Supabase projesine bağımlılık; ücretsiz kota sınırları, API anahtarı gereksinimi ve sunucu kapanınca oyunun tamamen erişilemez hale gelmesi gibi kısıtlar doğuruyordu.
+- **GitKo** ile bu bağımlılık tamamen kaldırılarak aynı arayüz (`js/solo-sb.js`) tarayıcı içi `localStorage` + `Service Worker` öykünücüsüne taşındı; böylece proje sıfır maliyetle, kurulumsuz ve %100 çevrimdışı incelenebilir hale geldi.
 
 ---
 
