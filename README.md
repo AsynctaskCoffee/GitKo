@@ -12,8 +12,13 @@
 
 <table>
   <tr>
-    <td align="center"><img src="assets/screenshots/portal.png" width="320" alt="GitKo Portal"/><br/><sub>GitKo Portal ve Sunucu Durumu</sub></td>
-    <td align="center"><img src="assets/screenshots/moradon.png" width="320" alt="GitKo Moradon 3B"/><br/><sub>Moradon 3B Dünya ve Dokulu Yaratıklar</sub></td>
+    <td align="center"><img src="assets/screenshots/portal.png" width="260" alt="GitKo Portal"/><br/><sub>GitKo Portal ve Sunucu Durumu</sub></td>
+    <td align="center"><img src="assets/screenshots/moradon.png" width="260" alt="GitKo Moradon 3B"/><br/><sub>Moradon 3B Dünya ve Yaratıklar</sub></td>
+    <td align="center"><img src="assets/screenshots/upgrade.png" width="260" alt="GitKo Anvil Upgrade"/><br/><sub>Moradon Magic Anvil & Upgrade</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="assets/screenshots/eslant.png" width="260" alt="GitKo Eslant Boss"/><br/><sub>Eslant ve Bosslar (Talos Sv.140)</sub></td>
+    <td align="center" colspan="2"><img src="assets/screenshots/cz_pk.png" width="260" alt="GitKo Colony Zone PK"/><br/><sub>Colony Zone (CZ) Botlarla Canlı PK</sub></td>
   </tr>
 </table>
 
