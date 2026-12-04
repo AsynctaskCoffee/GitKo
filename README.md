@@ -87,8 +87,17 @@ GitKO/
 │   ├── combat.js       # Savaş mekanikleri ve yaratık yapay zekâsı
 │   ├── loot.js         # Düşen 3B ganimet sandıkları ve eşya toplama
 │   └── pus.js          # Ücretsiz Power-Up Store arayüzü
+├── gitko-plugin/       # Harici (External) Chrome Eklentisi & Tampermonkey Koxp v2
 └── assets/             # Dönüştürülmüş 3B modeller (.bin), PNG dokular, haritalar ve sesler
 ```
+
+---
+
+## ⚡ Harici (External) Eklenti: GitKo Koxp v2
+
+[gitko-plugin/](gitko-plugin/) klasörü, hem oyun içinde dahili hem de **harici (external)** olarak tüm benzer WebGL KO istemcilerine bağlanabilen tam kapsamlı bir otomasyon eklentisi içerir:
+- **Kurulum:** `chrome://extensions` üzerinden **Paketlenmemiş Öğe Yükle** ile `gitko-plugin/` klasörünü seçebilir veya [gitko-koxp.user.js](gitko-plugin/gitko-koxp.user.js) dosyasını Tampermonkey'e ekleyebilirsiniz.
+- **Özellikler:** Tüm joblar (Warrior, Rogue, Mage, Priest) için seri skill, Oto Target, Oto Kutu (`pet_topla`), Oto HP/MP %, Oto Town % ve `localStorage` tabanlı kalıcı bellek.
 
 ---
 
