@@ -161,11 +161,14 @@ export function initGitKoPlugin() {
     }
 
     // 3. Oto Target + Seri Skill
-    if (mem.autoTarget && ko?.combat?.attackNearest) {
-      ko.combat.attackNearest(mem.rangeM);
-    } else if (ko?.player) {
-      window.dispatchEvent(new KeyboardEvent('keydown', { key: String((skillIdx % 5) + 1), bubbles: true }));
+    if (mem.autoTarget) {
+      if (ko?.combat?.attackNearest) ko.combat.attackNearest(mem.rangeM);
+      else {
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', code: 'KeyZ', bubbles: true }));
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'r', code: 'KeyR', bubbles: true }));
+      }
     }
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: String((skillIdx % 5) + 1), bubbles: true }));
 
     // 4. Oto Buff / Wolf (periyodik)
     if (mem.autoBuff && ++buffTick % 18 === 0) {
@@ -201,7 +204,7 @@ export function initGitKoPlugin() {
     $('#gkk-min').textContent = mem.minimized ? '+' : '—';
     saveMem(mem);
   });
-  $('#gkk-job').addEventListener('change', (e) => { mem.job = e.target.value; syncLoop(); });
+  $('#gkk-job').addEventListener('change', (e) => { mem.job = e.target.value; e.target.blur(); syncLoop(); });
   $('#gkk-speed').addEventListener('change', (e) => { mem.speedMs = Number(e.target.value) || 380; syncLoop(); });
   $('#gkk-range').addEventListener('change', (e) => { mem.rangeM = Number(e.target.value) || 45; saveMem(mem); });
   $('#gkk-target').addEventListener('change', (e) => { mem.autoTarget = e.target.checked; saveMem(mem); });

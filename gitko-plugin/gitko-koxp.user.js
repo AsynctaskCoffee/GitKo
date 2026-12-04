@@ -69,8 +69,14 @@
     if (mem.autoPotHp && ko?.character && ko.character.hp > 0 && ko.character.hp < ko.character.max_hp * (mem.hpPct / 100)) {
       window.dispatchEvent(new KeyboardEvent('keydown', { key: '9', bubbles: true }));
     }
-    if (mem.autoTarget && ko?.combat?.attackNearest) ko.combat.attackNearest(mem.rangeM);
-    else window.dispatchEvent(new KeyboardEvent('keydown', { key: String((skillIdx % 5) + 1), bubbles: true }));
+    if (mem.autoTarget) {
+      if (ko?.combat?.attackNearest) ko.combat.attackNearest(mem.rangeM);
+      else {
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', code: 'KeyZ', bubbles: true }));
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'r', code: 'KeyR', bubbles: true }));
+      }
+    }
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: String((skillIdx % 5) + 1), bubbles: true }));
     if (mem.autoBuff && ++buffTick % 18 === 0) window.dispatchEvent(new KeyboardEvent('keydown', { key: '8', bubbles: true }));
     if (mem.autoLoot && ko?.sb && ko?.character?.id) {
       ko.sb.rpc('pet_topla', { p_cid: ko.character.id }).then(({ data }) => {
@@ -93,7 +99,7 @@
     $('#gkk-min').textContent = mem.minimized ? '+' : '—';
     saveMem(mem);
   });
-  $('#gkk-job').addEventListener('change', (e) => { mem.job = e.target.value; syncLoop(); });
+  $('#gkk-job').addEventListener('change', (e) => { mem.job = e.target.value; e.target.blur(); syncLoop(); });
   $('#gkk-speed').addEventListener('change', (e) => { mem.speedMs = Number(e.target.value) || 380; syncLoop(); });
   $('#gkk-target').addEventListener('change', (e) => { mem.autoTarget = e.target.checked; saveMem(mem); });
   $('#gkk-loot').addEventListener('change', (e) => { mem.autoLoot = e.target.checked; saveMem(mem); });
