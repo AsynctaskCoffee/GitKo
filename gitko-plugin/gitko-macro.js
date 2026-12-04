@@ -155,11 +155,12 @@ export function initGitKoPlugin() {
   function doSupply() {
     const ko = window.__ko;
     if (!ko?.character) return;
-    // Restore HP/MP & durability locally + via solo-sb if available
     ko.character.hp = ko.character.max_hp || ko.character.hp;
     ko.character.mp = ko.character.max_mp || ko.character.mp;
     mem.supplies++;
     saveMem(mem);
+    const st = $('#gkk-stats');
+    if (st) st.textContent = `Bellek: ${mem.kills} kill · ${mem.looted} kutu · ${mem.supplies} tedarik`;
   }
 
   function stepRoute(ko) {
@@ -213,7 +214,7 @@ export function initGitKoPlugin() {
           if (d < bestD) { bestD = d; best = m; }
         }
         if (best) {
-          ko.sb.rpc('mob_attack', { p_cid: ko.character.id, p_mob_id: best.id, p_dmg: 65 }).then(({ data }) => {
+          ko.sb.rpc('mob_attack', { p_char: ko.character.id, p_mob: best.id, p_dmg: 65 }).then(({ data }) => {
             if (data?.killed) { mem.kills++; saveMem(mem); }
           }).catch(() => {});
         }
@@ -232,12 +233,17 @@ export function initGitKoPlugin() {
 
     // 6. Oto Kutu Toplama
     if (mem.autoLoot && ko?.sb && ko?.character?.id) {
-      ko.sb.rpc('pet_topla', { p_cid: ko.character.id }).then(({ data }) => {
-        if (data?.collected > 0) { mem.looted += data.collected; saveMem(mem); }
+      const zone = ko.character.zone || 'moradon';
+      ko.sb.from('loot_boxes').select('id').eq('zone', zone).limit(5).then(({ data: rows }) => {
+        for (const r of rows || []) {
+          ko.sb.rpc('pet_topla', { p_char: ko.character.id, p_box: r.id }).then(({ data }) => {
+            if (data?.ok) { mem.looted++; saveMem(mem); }
+          }).catch(() => {});
+        }
       }).catch(() => {});
     }
 
-    $('#gkk-stats').textContent = `Bellek: ${mem.kills} kill · ${mem.looted} kutu · ${skillName}`;
+    $('#gkk-stats').textContent = `Bellek: ${mem.kills} kill · ${mem.looted} kutu · ${mem.supplies} tedarik · ${skillName}`;
   }
 
   function syncLoop() {
