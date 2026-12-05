@@ -203,22 +203,32 @@ export function initGitKoPlugin() {
     // 3. Oto Rota
     stepRoute(ko);
 
-    // 4. Oto Target + Gerçek 3B Saldırı (combat.saldir) + Seri Skill
-    if (mem.autoTarget && ko?.state?.combat) {
+    // 4. Paket Tabanlı Oto Target + Uzaktan Paket Saldırısı (mob_attack) + Canlı HUD/EXP Senkronu
+    if (mem.autoTarget && ko?.state?.combat?.mobs && ko?.player?.position && ko?.sb && ko?.character?.id) {
       const cb = ko.state.combat;
-      if (!cb.saldiriyor?.() && cb.mobs && ko?.player?.position) {
-        const p = ko.player.position;
-        let best = null, bestD = mem.rangeM;
-        for (const m of cb.mobs.values()) {
-          if (m.dead || !(Number(m.hp) > 0) || !m.pos) continue;
-          const d = Math.hypot(m.pos.x - p.x, m.pos.z - p.z);
-          if (d < bestD) { bestD = d; best = m; }
-        }
-        if (best) {
-          cb.saldir?.(best);
-          mem.kills++;
-          saveMem(mem);
-        }
+      const p = ko.player.position;
+      let best = null, bestD = mem.rangeM;
+      for (const m of cb.mobs.values()) {
+        if (m.dead || !(Number(m.hp) > 0) || !m.pos) continue;
+        const d = Math.hypot(m.pos.x - p.x, m.pos.z - p.z);
+        if (d < bestD) { bestD = d; best = m; }
+      }
+      if (best) {
+        cb.sec?.(best);
+        const dmg = 75 + Math.floor(Math.random() * 45);
+        ko.sb.rpc('mob_attack', { p_char: ko.character.id, p_mob: best.id, p_dmg: dmg }).then(({ data }) => {
+          if (!data?.ok) return;
+          if (data.hp != null) best.hp = data.hp;
+          if (best.pos) cb.floatText?.(best.pos, String(data.damage ?? dmg), '#ffdf5e');
+          if (data.killed) {
+            best.dead = true;
+            mem.kills++;
+            saveMem(mem);
+          }
+          if (data.exp != null) ko.character.exp = data.exp;
+          if (data.level != null) ko.character.level = data.level;
+          window.dispatchEvent(new CustomEvent('ko-hud-sync'));
+        }).catch(() => {});
       }
     }
     window.dispatchEvent(new KeyboardEvent('keydown', { key: String((skillIdx % 5) + 1), bubbles: true }));
