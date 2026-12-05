@@ -1,6 +1,6 @@
 // GitKo dosya önbelleği (launcher + tam çevrimdışı mod). HTML sayfaları, oyun dosyaları (assets/, js/, vendor/, zones/, k2d/, css)
 // ve launcher önbelleği Cache Storage üzerinden verilir; ilk ziyaret sonrası tamamen internetsiz (offline) oynanabilir.
-const CACHE = 'ko-dosyalar-v15';
+const CACHE = 'ko-dosyalar-v16';
 const DEPO = 'https://vnlevnlsyyqkofnplzdm.supabase.co/storage/v1/object/public/zones/';
 const KOK = new URL('.', self.location.href);
 const KOK_YOL = KOK.pathname;

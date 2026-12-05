@@ -259,16 +259,15 @@
           ax = 696 + (arIdx % 5) * 7.5;
           az = (nation === 1 ? 450 : 478) + Math.floor(arIdx / 5) * 6;
           respawnX = ax; respawnZ = az;
-        } else if (i < 60) {
+        } else if ((nation === 1 && i >= 40 && i < 43) || (nation === 2 && i >= 40 && i < 42)) {
           role = 'exp'; zone = 'moradon'; level = 5 + Math.floor(r1 * 25);
-          const fidx = i - 40;
-          // Spread around real Moradon monster camps (Worm/Bandicoot/Kecoon/Werewolf/Orc Watcher)
+          const slotIdx = nation === 1 ? (i - 40) : (3 + (i - 40)); // 5 total bots across 5 distinct Moradon slots
           const camps = [[250, 290], [210, 240], [160, 195], [115, 255], [410, 275]];
-          const cp = camps[fidx % camps.length];
-          ax = cp[0] + (r2 - 0.5) * 32;
-          az = cp[1] + (r3 - 0.5) * 32;
+          const cp = camps[slotIdx % camps.length];
+          ax = cp[0] + (r2 - 0.5) * 18;
+          az = cp[1] + (r3 - 0.5) * 18;
           respawnX = 330; respawnZ = 355;
-          partyId = (nation === 1 ? 9100 : 9200) + (fidx % 4);
+          partyId = (nation === 1 ? 9100 : 9200);
         } else if (i < 130) {
           role = 'pk'; zone = 'freezone_b'; level = 70 + Math.floor(r1 * 14);
           const sq = i - 60;
