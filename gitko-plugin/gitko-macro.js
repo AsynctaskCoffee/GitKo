@@ -203,24 +203,22 @@ export function initGitKoPlugin() {
     // 3. Oto Rota
     stepRoute(ko);
 
-    // 4. Oto Target + Uzaktan Vurma + Seri Skill
-    if (mem.autoTarget) {
-      if (mem.rangedAttack && ko?.state?.combat?.mobs && ko?.player?.position && ko?.sb && ko?.character?.id) {
+    // 4. Oto Target + Gerçek 3B Saldırı (combat.saldir) + Seri Skill
+    if (mem.autoTarget && ko?.state?.combat) {
+      const cb = ko.state.combat;
+      if (!cb.saldiriyor?.() && cb.mobs && ko?.player?.position) {
         const p = ko.player.position;
         let best = null, bestD = mem.rangeM;
-        for (const m of ko.state.combat.mobs.values()) {
-          if (m.dead || !m.pos) continue;
+        for (const m of cb.mobs.values()) {
+          if (m.dead || !(Number(m.hp) > 0) || !m.pos) continue;
           const d = Math.hypot(m.pos.x - p.x, m.pos.z - p.z);
           if (d < bestD) { bestD = d; best = m; }
         }
         if (best) {
-          ko.sb.rpc('mob_attack', { p_char: ko.character.id, p_mob: best.id, p_dmg: 65 }).then(({ data }) => {
-            if (data?.killed) { mem.kills++; saveMem(mem); }
-          }).catch(() => {});
+          cb.saldir?.(best);
+          mem.kills++;
+          saveMem(mem);
         }
-      } else {
-        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', code: 'KeyZ', bubbles: true }));
-        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'r', code: 'KeyR', bubbles: true }));
       }
     }
     window.dispatchEvent(new KeyboardEvent('keydown', { key: String((skillIdx % 5) + 1), bubbles: true }));

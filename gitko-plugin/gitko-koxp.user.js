@@ -69,11 +69,17 @@
     if (mem.autoPotHp && ko?.character && ko.character.hp > 0 && ko.character.hp < ko.character.max_hp * (mem.hpPct / 100)) {
       window.dispatchEvent(new KeyboardEvent('keydown', { key: '9', bubbles: true }));
     }
-    if (mem.autoTarget) {
-      if (ko?.combat?.attackNearest) ko.combat.attackNearest(mem.rangeM);
-      else {
-        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', code: 'KeyZ', bubbles: true }));
-        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'r', code: 'KeyR', bubbles: true }));
+    if (mem.autoTarget && ko?.state?.combat) {
+      const cb = ko.state.combat;
+      if (!cb.saldiriyor?.() && cb.mobs && ko?.player?.position) {
+        const p = ko.player.position;
+        let best = null, bestD = mem.rangeM;
+        for (const m of cb.mobs.values()) {
+          if (m.dead || !(Number(m.hp) > 0) || !m.pos) continue;
+          const d = Math.hypot(m.pos.x - p.x, m.pos.z - p.z);
+          if (d < bestD) { bestD = d; best = m; }
+        }
+        if (best) cb.saldir?.(best);
       }
     }
     window.dispatchEvent(new KeyboardEvent('keydown', { key: String((skillIdx % 5) + 1), bubbles: true }));
