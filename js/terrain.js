@@ -151,6 +151,7 @@ export function buildTerrain(z, renderer) {
     const x1 = Math.min(tiles, x0 + CH), z1 = Math.min(tiles, z0 + CH), quads = (x1 - x0) * (z1 - z0);
     const pos = new Float32Array(quads * 12), nor = new Int8Array(quads * 12);
     const uv1 = new Uint8Array(quads * 8), uv2 = new Uint8Array(quads * 8);
+    const uv1g = new Int8Array(quads * 16), uv2g = new Int8Array(quads * 16);
     const lay = new Int16Array(quads * 8);    // tex1 katmanı, tex2 katmanı (-1: yok, -2: renk haritası)
     const yzl = new Int16Array(quads * 4), yzw = new Uint8Array(quads * 4);   // yüzey boyası: katman (karo), ağırlık (köşe)
     const idx = new Uint16Array(quads * 6);
@@ -161,13 +162,20 @@ export function buildTerrain(z, renderer) {
         const full = b & 1, d1 = (b >>> 1) & 31, d2 = (b >>> 6) & 31, t1 = (b >>> 11) & 1023, t2 = (b >>> 21) & 1023;
         const tileMode = full && (t1 < count || t1 >= YUZEY_TABAN);
         const corners = [[tx, tz], [tx, tz + 1], [tx + 1, tz + 1], [tx + 1, tz]];
+        const dd1 = d1 & 7, dd2 = d2 & 7;
+        const g1x = DIR_U[dd1][CORNER[3]] - DIR_U[dd1][CORNER[0]], g1y = DIR_V[dd1][CORNER[3]] - DIR_V[dd1][CORNER[0]];
+        const g1z = DIR_U[dd1][CORNER[1]] - DIR_U[dd1][CORNER[0]], g1w = DIR_V[dd1][CORNER[1]] - DIR_V[dd1][CORNER[0]];
+        const g2x = DIR_U[dd2][CORNER[3]] - DIR_U[dd2][CORNER[0]], g2y = DIR_V[dd2][CORNER[3]] - DIR_V[dd2][CORNER[0]];
+        const g2z = DIR_U[dd2][CORNER[1]] - DIR_U[dd2][CORNER[0]], g2w = DIR_V[dd2][CORNER[1]] - DIR_V[dd2][CORNER[0]];
         for (let k = 0; k < 4; k++) {
           const v = q * 4 + k, [cx, cz] = corners[k];
           pos[v * 3] = cx * T; pos[v * 3 + 1] = H(cx, cz); pos[v * 3 + 2] = cz * T;
           const n = normalAt(cx, cz); nor[v * 3] = Math.round(n[0] * 127); nor[v * 3 + 1] = Math.round(n[1] * 127); nor[v * 3 + 2] = Math.round(n[2] * 127);
-          const c = CORNER[k], dd1 = d1 & 7, dd2 = d2 & 7;
+          const c = CORNER[k];
           uv1[v * 2] = DIR_U[dd1][c]; uv1[v * 2 + 1] = DIR_V[dd1][c];
           uv2[v * 2] = DIR_U[dd2][c]; uv2[v * 2 + 1] = DIR_V[dd2][c];
+          uv1g[v * 4] = g1x; uv1g[v * 4 + 1] = g1y; uv1g[v * 4 + 2] = g1z; uv1g[v * 4 + 3] = g1w;
+          uv2g[v * 4] = g2x; uv2g[v * 4 + 1] = g2y; uv2g[v * 4 + 2] = g2z; uv2g[v * 4 + 3] = g2w;
           yzl[v] = yzK[tx * N + tz]; yzw[v] = yzW[cx * N + cz];
           lay[v * 2] = tileMode ? t1 : -2;
           lay[v * 2 + 1] = tileMode && t2 < count ? t2 : -1;
@@ -183,6 +191,8 @@ export function buildTerrain(z, renderer) {
     geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3, true));
     geo.setAttribute('uv1t', new THREE.BufferAttribute(uv1, 2));
     geo.setAttribute('uv2t', new THREE.BufferAttribute(uv2, 2));
+    geo.setAttribute('uv1g', new THREE.BufferAttribute(uv1g, 4));
+    geo.setAttribute('uv2g', new THREE.BufferAttribute(uv2g, 4));
     geo.setAttribute('layers', new THREE.BufferAttribute(lay, 2));
     geo.setAttribute('yzl', new THREE.BufferAttribute(yzl, 1)); geo.setAttribute('yzw', new THREE.BufferAttribute(yzw, 1, true));
     geo.setIndex(new THREE.BufferAttribute(idx, 1));
@@ -220,6 +230,9 @@ export function buildTerrain(z, renderer) {
 
   const mat = new THREE.ShaderMaterial({
     glslVersion: THREE.GLSL3,
+    polygonOffset: true,
+    polygonOffsetFactor: 1,
+    polygonOffsetUnits: 2,
     uniforms: {
       uTiles: { value: tileArr }, uYuzey: { value: YUZEY_BOS }, uHasYuzey: { value: 0 },
       uColorMap: { value: cmTex },
@@ -238,13 +251,13 @@ export function buildTerrain(z, renderer) {
       uLodNear: { value: 340 }, uLodFar: { value: 500 },   // karo dokusu sis başlangıcına kadar korunur
     },
     vertexShader: /* glsl */`
-      in vec2 uv1t; in vec2 uv2t; in vec2 layers; in float yzl; in float yzw;
+      in vec2 uv1t; in vec2 uv2t; in vec4 uv1g; in vec4 uv2g; in vec2 layers; in float yzl; in float yzw;
       flat out float vYzL; out float vYzW;
-      out vec2 vUv1; out vec2 vUv2; flat out vec2 vLayers; out vec3 vWorld; out vec3 vNormal; out float vDist;
+      out vec2 vUv1; out vec2 vUv2; flat out vec4 vG1; flat out vec4 vG2; flat out vec2 vLayers; out vec3 vWorld; out vec3 vNormal; out float vDist;
       out vec2 vKO;
       void main() {
         vYzL = yzl; vYzW = yzw;
-        vUv1 = uv1t; vUv2 = uv2t; vLayers = layers; vNormal = normal; vKO = position.xz;
+        vUv1 = uv1t; vUv2 = uv2t; vG1 = uv1g; vG2 = uv2g; vLayers = layers; vNormal = normal; vKO = position.xz;
         vec4 w = modelMatrix * vec4(position, 1.0); vWorld = w.xyz;
         vec4 mv = viewMatrix * w; vDist = -mv.z;
         gl_Position = projectionMatrix * mv;
@@ -256,21 +269,66 @@ export function buildTerrain(z, renderer) {
       uniform sampler2D uLM; uniform sampler2D uLMIdx; uniform int uHasLM; uniform vec4 uLMInfo;
       uniform vec3 uLight, uFogColor, uSunDir, uSun; uniform float uSunAmt; uniform int uDebug; uniform float uFogNear, uFogFar, uLodNear, uLodFar;
       flat in float vYzL; in float vYzW;
-      in vec2 vUv1; in vec2 vUv2; flat in vec2 vLayers; in vec3 vWorld; in vec3 vNormal; in float vDist; in vec2 vKO;
+      in vec2 vUv1; in vec2 vUv2; flat in vec4 vG1; flat in vec4 vG2; flat in vec2 vLayers; in vec3 vWorld; in vec3 vNormal; in float vDist; in vec2 vKO;
       out vec4 fragColor;
+      float hash21(vec2 p) {
+        p = fract(p * vec2(123.34, 456.21));
+        p += dot(p, p + 45.32);
+        return fract(p.x * p.y);
+      }
+      float vnoise(vec2 p) {
+        vec2 i = floor(p), f = fract(p);
+        vec2 u = f * f * (3.0 - 2.0 * f);
+        return mix(
+          mix(hash21(i), hash21(i + vec2(1.0, 0.0)), u.x),
+          mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), u.x),
+          u.y
+        );
+      }
       // Tüm hesap orijinaldeki gibi gama uzayında (D3D sabit işlem hattı)
       void main() {
         vec3 cm = uHasCM == 1 ? texture(uColorMap, vKO / uWorld).rgb : vec3(0.35, 0.4, 0.25);
+        vec2 dkdx = dFdx(vKO * 0.25), dkdy = dFdy(vKO * 0.25);
+        vec2 g1x = vG1.xy * dkdx.x + vG1.zw * dkdx.y;
+        vec2 g1y = vG1.xy * dkdy.x + vG1.zw * dkdy.y;
+        vec2 g2x = vG2.xy * dkdx.x + vG2.zw * dkdx.y;
+        vec2 g2y = vG2.xy * dkdy.x + vG2.zw * dkdy.y;
+        const vec2 uvPad = vec2(1.0 / 128.0);
+        float slope = 1.0 - clamp(abs(vNormal.y), 0.0, 1.0);
+        float cliffW = smoothstep(0.18, 0.46, slope);
+        vec2 cliffRaw = vec2((vKO.x + vKO.y) * 0.25, vWorld.y * 0.25);
+        vec2 cliffUv = clamp(fract(cliffRaw), uvPad, vec2(1.0) - uvPad);
+        vec2 cDx = dFdx(cliffRaw), cDy = dFdy(cliffRaw);
+        float microW = 1.0 - smoothstep(14.0, 62.0, vDist);
+        float micro = microW > 0.005 ? (vnoise(vKO * 2.3) * 0.6 + vnoise(vKO * 7.2) * 0.4 - 0.5) * microW : 0.0;
         vec3 col;
         if (vLayers.x >= 0.0) {
-          vec3 a = vLayers.x >= ${YUZEY_TABAN}.0 ? (uHasYuzey == 1 ? texture(uYuzey, vec3(vUv1, vLayers.x - ${YUZEY_TABAN}.0)).rgb : cm) : texture(uTiles, vec3(vUv1, vLayers.x)).rgb;   // D3DTOP_SELECTARG1 (yüzey kütüphanesi: GM boyası)
-          vec3 b = vLayers.y >= 0.0 ? texture(uTiles, vec3(vUv2, vLayers.y)).rgb : vec3(0.0);
-          vec3 tileCol = min(a + b, vec3(1.0));                                         // D3DTOP_ADD
+          vec2 u1 = clamp(vUv1, uvPad, vec2(1.0) - uvPad);
+          vec2 u2 = clamp(vUv2, uvPad, vec2(1.0) - uvPad);
+          vec3 a = vLayers.x >= ${YUZEY_TABAN}.0 ? (uHasYuzey == 1 ? textureGrad(uYuzey, vec3(u1, vLayers.x - ${YUZEY_TABAN}.0), g1x, g1y).rgb : cm) : textureGrad(uTiles, vec3(u1, vLayers.x), g1x, g1y).rgb;
+          vec3 b = vLayers.y >= 0.0 ? textureGrad(uTiles, vec3(u2, vLayers.y), g2x, g2y).rgb : vec3(0.0);
+          vec3 tileCol = min(a + b, vec3(1.0));
+          // Triplanar world-Y projection on steep cliffs/retaining slopes to prevent vertical barcode stretching
+          if (cliffW > 0.01 && vLayers.x < ${YUZEY_TABAN}.0) {
+            vec3 cliffTex = textureGrad(uTiles, vec3(cliffUv, vLayers.x), cDx, cDy).rgb;
+            tileCol = mix(tileCol, mix(cliffTex, cm * 0.85, 0.3), cliffW);
+          }
+          // Soften abrupt 4x4m brightness discontinuities along tile seams while preserving crisp stone/grass detail
+          vec2 fTile = fract(vKO * 0.25);
+          float edgeD = min(min(fTile.x, 1.0 - fTile.x), min(fTile.y, 1.0 - fTile.y));
+          float edgeW = (1.0 - smoothstep(0.0, 0.26, edgeD)) * 0.68;
+          float cmLum = dot(cm, vec3(0.299, 0.587, 0.114));
+          float tLum = max(dot(tileCol, vec3(0.299, 0.587, 0.114)), 0.08);
+          vec3 harmCol = tileCol * clamp(cmLum / tLum, 0.65, 1.45);
+          tileCol = mix(tileCol, mix(harmCol, cm, 0.22 * (1.0 - cliffW)), edgeW);
+          tileCol = clamp(tileCol * (1.0 + micro * 0.16), vec3(0.0), vec3(1.0));
           col = mix(tileCol, cm, smoothstep(uLodNear, uLodFar, vDist));
         } else {
-          // renk haritası x Terrain_Base (karo başına 0..1)            D3DTOP_MODULATE
+          // renk haritası x Terrain_Base + prosedürel mikro ayrıntı (uzak yamaçlar düz renk şeridine dönmez)
           vec3 det = uHasDetail == 1 ? texture(uDetail, vKO / 4.0).rgb : vec3(1.0);
+          float macroGrain = (vnoise(vKO * 0.45) - 0.5) * 0.12;
           col = cm * mix(det, vec3(0.95), smoothstep(uLodNear, uLodFar, vDist));
+          col = clamp(col * (1.0 + micro * 0.18 + macroGrain), vec3(0.0), vec3(1.0));
         }
         // yüzey boyası: köşe ağırlıklarıyla yumuşak karışım; mip'ler sayesinde uzaktan da boyanan renk görünür (renk haritasına dönmez)
         if (uHasYuzey == 1 && vYzL >= 0.0 && vYzW > 0.002) {
@@ -374,4 +432,76 @@ export function makeNormalFn(z) {
     }
     return dx + dz < 1 ? norm(T, h10 - h00, 0, 0, h01 - h00, T) : norm(-T, h01 - h11, 0, 0, h10 - h11, -T);
   };
+}
+
+/** Mimari yürünür yüzeylerin (merdiven, platform, köprü uçları) altından taşan kaba 4m arazi köşelerini bastırır. */
+export function clearCoveredTerrain(terrain, col) {
+  const ud = terrain?.userData;
+  if (!ud?.heights || !ud.N || !col?.heightBelow) return 0;
+  const { N, T, heights } = ud;
+  const nrm = { x: 0, y: 1, z: 0 };
+  const probe = (px, maxY, pz) => {
+    nrm.y = 0;
+    const y = col.heightBelow(px, maxY, pz, nrm);
+    return Number.isFinite(y) && nrm.y >= 0.45 ? { y, ny: nrm.y } : null;
+  };
+  let minIx = N, minIz = N, maxIx = -1, maxIz = -1, changed = 0;
+  const nbOfs = [[-1.6, -1.6], [1.6, -1.6], [-1.6, 1.6], [1.6, 1.6]];
+  for (let ix = 0; ix < N; ix++) {
+    const x = ix * T;
+    for (let iz = 0; iz < N; iz++) {
+      const z = iz * T, idx = ix * N + iz, yt = heights[idx];
+      let newY = yt;
+      const hit = probe(x, yt + 2.5, z);
+      if (hit && hit.y > yt - 2.0) {
+        const margin = hit.ny < 0.94 ? 0.16 : 0.01;
+        const drop = hit.ny < 0.94 ? 0.22 : 0.05;
+        if (yt > hit.y - margin) newY = Math.min(newY, hit.y - drop);
+      } else {
+        for (let k = 0; k < 4; k++) {
+          const nb = probe(x + nbOfs[k][0], yt + 2.0, z + nbOfs[k][1]);
+          if (nb && nb.y > yt - 2.0 && nb.ny < 0.94 && yt > nb.y - 0.08) {
+            newY = Math.min(newY, nb.y - 0.18);
+          }
+        }
+      }
+      newY = Math.max(yt - 2.4, newY);
+      if (newY < yt - 0.005) {
+        heights[idx] = newY;
+        changed++;
+        if (ix < minIx) minIx = ix;
+        if (ix > maxIx) maxIx = ix;
+        if (iz < minIz) minIz = iz;
+        if (iz > maxIz) maxIz = iz;
+      }
+    }
+  }
+  // Pass 2: Kale istinat duvarı sınırından dışarı taşan dik arazi uçurum köşelerini (4m piramitler) duvar arkasına çek
+  const origSnapshot = Float32Array.from(heights);
+  for (let ix = 1; ix < N - 1; ix++) {
+    const x = ix * T;
+    for (let iz = 1; iz < N - 1; iz++) {
+      const z = iz * T, idx = ix * N + iz, yt = origSnapshot[idx];
+      const minNb = Math.min(
+        origSnapshot[(ix - 1) * N + iz], origSnapshot[(ix + 1) * N + iz],
+        origSnapshot[ix * N + iz - 1], origSnapshot[ix * N + iz + 1],
+      );
+      if (yt > 11.5 && minNb >= 6.0 && yt > minNb + 2.5 && yt - minNb < 6.0) {
+        const hit = probe(x, yt + 2.5, z);
+        if (hit && hit.y > yt - 1.5) {
+          const dropY = minNb - 0.12;
+          if (dropY < heights[idx] - 0.05) {
+            heights[idx] = dropY;
+            changed++;
+            if (ix < minIx) minIx = ix;
+            if (ix > maxIx) maxIx = ix;
+            if (iz < minIz) minIz = iz;
+            if (iz > maxIz) maxIz = iz;
+          }
+        }
+      }
+    }
+  }
+  if (changed > 0 && ud.yenile) ud.yenile(minIx, minIz, maxIx, maxIz);
+  return changed;
 }

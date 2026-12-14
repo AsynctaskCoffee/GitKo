@@ -1,6 +1,5 @@
-// GitKo Koxp v4.0 — Gerçek KO Paket & Bellek (Memory/Opcode) Mimarisi
-// KO_PTR Bellek Okuyucu + SendPacket(0x08 WIZ_ATTACK, 0x31 WIZ_MAGIC_PROCESS, 0x26 WIZ_ITEM_GET, 0x25 WIZ_TRADE_NPC, 0x48 WIZ_TOWN)
-// + Canlı Packet Sniffer/Logger + Tüm Job Skill ID'leri + Oto Rota + Oto Tedarik/RPR
+// GitKo Koxp v4.5 — Real Combat/Skill/Animation/Buff/Pot/Loot/RPR/Route Engine
+// Integrates with window.__ko.state.combat (genie, useSkill, mobs, stats), state.inv, state.col, and yetenekler.json
 
 const MEM_KEY = 'gitko_koxp_mem_v4';
 
@@ -13,62 +12,28 @@ const OPCODE = {
   WIZ_TOWN: 0x48,
 };
 
-const JOB_SKILLS = {
-  warrior: {
-    label: 'Warrior',
-    skills: [
-      { id: 105515, name: 'Slash', dmg: 85 },
-      { id: 105520, name: 'Stroke', dmg: 95 },
-      { id: 106555, name: 'Hell Blade', dmg: 145 },
-      { id: 106540, name: 'Leg Cutting', dmg: 110 },
-    ],
-    buff: { id: 105002, name: 'Sprint' },
-  },
-  rogue: {
-    label: 'Rogue',
-    skills: [
-      { id: 108605, name: 'Thrust', dmg: 110 },
-      { id: 108610, name: 'Pierce', dmg: 120 },
-      { id: 108615, name: 'Spike', dmg: 165 },
-      { id: 108620, name: 'Shock', dmg: 95 },
-    ],
-    buff: { id: 108730, name: 'Wolf' },
-  },
-  mage: {
-    label: 'Mage',
-    skills: [
-      { id: 110615, name: 'Fireball', dmg: 95 },
-      { id: 110645, name: 'Supernova', dmg: 155 },
-      { id: 110660, name: 'Meteor', dmg: 170 },
-      { id: 110630, name: 'Inferno', dmg: 135 },
-    ],
-    buff: { id: 110010, name: 'Armor' },
-  },
-  priest: {
-    label: 'Priest',
-    skills: [
-      { id: 112515, name: 'Judgement', dmg: 95 },
-      { id: 112705, name: 'Malice', dmg: 60 },
-      { id: 112715, name: 'Torment', dmg: 80 },
-      { id: 112545, name: 'Heal', dmg: 0, heal: 280 },
-    ],
-    buff: { id: 112610, name: 'Undying' },
-  },
+const JOB_PROFILES = {
+  auto: { label: 'Auto (Karakter Job)' },
+  warrior: { label: 'Warrior' },
+  rogue: { label: 'Rogue (Asas)' },
+  archer: { label: 'Rogue (Archer)' },
+  mage: { label: 'Mage' },
+  priest: { label: 'Priest' },
 };
 
 const DEFAULT_MEM = {
   active: false,
   minimized: false,
   tab: 'attack',
-  job: 'rogue',
+  job: 'auto',
   speedMs: 360,
-  rangeM: 60,
+  rangeM: 55,
   autoTarget: true,
   rAttack: true,
   autoBuff: true,
   autoLoot: true,
   autoPotHp: true,
-  hpPct: 65,
+  hpPct: 68,
   autoPotMp: true,
   mpPct: 35,
   autoTown: false,
@@ -77,7 +42,7 @@ const DEFAULT_MEM = {
   waypoints: [],
   wpIdx: 0,
   autoSupply: true,
-  moveMult: 1.4,
+  moveMult: 1.2,
   looted: 0,
   kills: 0,
   supplies: 0,
@@ -88,19 +53,111 @@ const loadMem = () => {
 };
 const saveMem = (m) => { try { localStorage.setItem(MEM_KEY, JSON.stringify(m)); } catch {} };
 
-// KO_PTR Memory Abstraction Layer
+let YETENEK_DB = null;
+function loadYetenekler() {
+  if (!YETENEK_DB) {
+    YETENEK_DB = fetch('./assets/yetenek/yetenekler.json')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => j?.yetenekler || {})
+      .catch(() => ({}));
+  }
+  return YETENEK_DB;
+}
+
+function classGroupOf(cls) {
+  const c = Number(cls) || 1;
+  if ([1, 5, 6].includes(c)) return 1;
+  if ([2, 7, 8].includes(c)) return 2;
+  if ([3, 9, 10].includes(c)) return 3;
+  if ([4, 11, 12].includes(c)) return 4;
+  if ([13, 14, 15].includes(c)) return 13;
+  return 1;
+}
+
+function validSkillPrefixes(nation, cls) {
+  const ulus = Number(nation) === 2 ? 2 : 1;
+  const g = classGroupOf(cls);
+  const byGrp = { 1: [1, 5, 6], 2: [2, 7, 8], 3: [3, 9, 10], 4: [4, 11, 12], 13: [13, 14, 15] };
+  return new Set((byGrp[g] || [1]).map((c) => ulus * 100 + c));
+}
+
+function pickClassSkills(yetenekler, chr, mode, hasBow) {
+  if (!yetenekler || !chr) return { attacks: [], buffs: [], heals: [] };
+  const prefixes = validSkillPrefixes(chr.nation, chr.class);
+  const lv = Number(chr.level) || 1;
+  const grp = classGroupOf(chr.class);
+  const isArcher = mode === 'archer' || (mode === 'auto' && grp === 2 && hasBow);
+  const attacks = [], buffs = [], heals = [];
+
+  for (const s of Object.values(yetenekler)) {
+    if (!s?.id) continue;
+    const pref = Math.floor(Number(s.id) / 1000);
+    if (!prefixes.has(pref)) continue;
+    if ((Number(s.seviye) || 0) > lv) continue;
+    const num = Number(s.id) % 1000;
+    const ad = String(s.ad || '');
+    if (/dribble|shoot|teleport|summon|blink|gate|resurrection/i.test(ad)) continue;
+
+    // Buffs (tip1 === 4, target self)
+    if (s.tip1 === 4 && (s.hedef === 1 || s.hedef === 6)) {
+      if (/sprint|swift|defense|strength|armor|fresh|insensibility|wolf/i.test(ad)) {
+        // Avoid Wolf if no blood of wolf unless item check later
+        buffs.push(s);
+      }
+      continue;
+    }
+    // Self heals
+    if (s.tip1 === 3 && /heal|minor|restore/i.test(ad) && (s.hedef === 1 || s.hedef === 2 || s.hedef === 6)) {
+      heals.push(s);
+      continue;
+    }
+    // Offensive skills by class / weapon
+    if (s.hedef === 7 || s.hedef === 5) {
+      if (grp === 2) {
+        if (isArcher && s.tip1 === 2 && !/blow/i.test(ad)) attacks.push(s);
+        else if (!isArcher && s.tip1 === 1 && (!hasBow)) attacks.push(s);
+      } else if (grp === 3) {
+        if (s.tip1 === 3 && Number(s.alan || 0) === 0) attacks.push(s);
+      } else if (grp === 4) {
+        if ((s.tip1 === 1 || s.tip1 === 3) && !/heal|cure|malice|parasite/i.test(ad)) attacks.push(s);
+      } else {
+        if (s.tip1 === 1) attacks.push(s);
+      }
+    }
+  }
+  attacks.sort((a, b) => (b.seviye || 0) - (a.seviye || 0) || (b.id || 0) - (a.id || 0));
+  heals.sort((a, b) => (b.seviye || 0) - (a.seviye || 0));
+  // Keep best 4 usable attacks + basic Stroke fallback
+  return {
+    attacks: attacks.slice(0, 5),
+    buffs: buffs.slice(0, 3),
+    heals: heals.slice(0, 2),
+  };
+}
+
 const KO_PTR = {
   readChr() {
     const ko = window.__ko;
     const c = ko?.character;
     const p = ko?.player?.position;
     if (!c) return null;
+    const st = ko?.state?.combat?.stats || {};
     return {
-      id: c.id, name: c.name, zone: c.zone || 'moradon',
-      hp: Number(c.hp) || 0, maxHp: Number(c.max_hp) || 1,
-      mp: Number(c.mp) || 0, maxMp: Number(c.max_mp) || 1,
-      x: p?.x ?? 0, y: p?.y ?? 0, z: p?.z ?? 0,
-      exp: Number(c.exp) || 0, level: Number(c.level) || 1,
+      id: c.id,
+      name: c.name,
+      zone: c.zone || 'moradon',
+      nation: Number(c.nation) || 1,
+      class: Number(c.class) || 1,
+      hp: Number(st.hp ?? c.hp) || 0,
+      maxHp: Number(st.max_hp ?? c.max_hp) || 1,
+      mp: Number(st.mp ?? c.mp) || 0,
+      maxMp: Number(st.max_mp ?? c.max_mp) || 1,
+      x: p?.x ?? 0,
+      y: p?.y ?? 0,
+      z: p?.z ?? 0,
+      exp: Number(st.exp ?? c.exp) || 0,
+      level: Number(st.level ?? c.level) || 1,
+      gold: Number(st.gold ?? c.gold) || 0,
     };
   },
   findNearestMob(rangeM) {
@@ -109,7 +166,7 @@ const KO_PTR = {
     if (!cb?.mobs || !p) return null;
     let best = null, bestD = rangeM;
     for (const m of cb.mobs.values()) {
-      if (m.dead || !(Number(m.hp) > 0) || !m.pos) continue;
+      if (cb.genie?.olu?.(m) || m.dying > performance.now() || !(Number(m.hp) > 0) || !m.pos) continue;
       const d = Math.hypot(m.pos.x - p.x, m.pos.z - p.z);
       if (d < bestD) { bestD = d; best = m; }
     }
@@ -117,22 +174,57 @@ const KO_PTR = {
   },
 };
 
+function moveStepToward(ko, tx, tz, stepSize) {
+  const p = ko?.player?.position;
+  if (!p) return true;
+  const dx = tx - p.x, dz = tz - p.z, d = Math.hypot(dx, dz);
+  if (d < 0.8) {
+    ko.state.avatar?.setClip?.('breath');
+    return true;
+  }
+  const step = Math.min(d, stepSize);
+  const col = ko.state?.col, hAt = ko.state?.heightAt;
+  const baseAng = Math.atan2(dx, dz);
+  const angles = col ? [0, 0.65, -0.65, 1.25, -1.25] : [0];
+  for (const off of angles) {
+    const ang = baseAng + off;
+    const ux = Math.sin(ang), uz = Math.cos(ang);
+    const nx = p.x + ux * step, nz = p.z + uz * step;
+    const ny = typeof hAt === 'function' ? (hAt(nx, nz) ?? p.y) : p.y;
+    if (Math.abs(ny - p.y) > step * 2.0 + 0.6) continue;
+    if (col) {
+      const hit = col.segment(p.x, p.y + 0.8, p.z, ux, 0, uz, step + 0.45);
+      if (hit >= 0) continue;
+    }
+    p.x = nx; p.y = ny; p.z = nz;
+    ko.state.target = null;
+    ko.state.yaw = ang;
+    ko.state.avatar?.setClip?.('run');
+    return false;
+  }
+  return false;
+}
+
 export function initGitKoPlugin() {
   if (document.getElementById('gk-koxp-box')) return;
   const mem = loadMem();
-  let timer = null, skillIdx = 0, tick = 0;
+  let timer = null, skillIdx = 0, buffIdx = 0, tick = 0, busyStep = false;
+  let potHpCd = 0, potMpCd = 0, townCd = 0, lastKilledMobId = null;
+  const skillCd = new Map();
   const pktLog = [];
+
+  loadYetenekler();
 
   const box = document.createElement('div');
   box.id = 'gk-koxp-box';
-  box.style.cssText = 'position:fixed;right:14px;bottom:14px;z-index:9900;width:304px;border-radius:10px;background:rgba(10,13,20,0.95);border:1px solid rgba(212,175,55,0.6);color:#f0e6c8;font:12px/1.35 system-ui,sans-serif;box-shadow:0 12px 32px rgba(0,0,0,0.7);backdrop-filter:blur(8px);overflow:hidden';
+  box.style.cssText = 'position:fixed;right:14px;bottom:14px;z-index:9900;width:308px;border-radius:10px;background:rgba(10,13,20,0.95);border:1px solid rgba(212,175,55,0.6);color:#f0e6c8;font:12px/1.35 system-ui,sans-serif;box-shadow:0 12px 32px rgba(0,0,0,0.7);backdrop-filter:blur(8px);overflow:hidden';
 
   const rowCss = 'display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:6px';
   const inpCss = 'background:#161b26;color:#fff;border:1px solid #3a4256;border-radius:5px;padding:2px 5px;font-size:11px';
 
   box.innerHTML = `
     <div id="gkk-head" style="display:flex;align-items:center;justify-content:space-between;padding:8px 10px;background:linear-gradient(90deg,rgba(212,175,55,0.24),rgba(20,25,38,0.94));border-bottom:1px solid rgba(212,175,55,0.3);cursor:move;user-select:none">
-      <span style="font-weight:800;color:#ffd56b">⚡ GitKo Koxp v4</span>
+      <span style="font-weight:800;color:#ffd56b">⚡ GitKo Koxp v4.5</span>
       <div style="display:flex;gap:5px">
         <button id="gkk-toggle" style="padding:2px 9px;border-radius:5px;border:1px solid #d4af37;background:${mem.active ? '#2c7a3f' : '#2a2f3d'};color:#fff;font-weight:700;cursor:pointer;font-size:11px">${mem.active ? 'AÇIK' : 'KAPALI'}</button>
         <button id="gkk-min" style="padding:2px 7px;border-radius:5px;border:1px solid #444d63;background:#1b2130;color:#ccc;cursor:pointer;font-size:11px">${mem.minimized ? '+' : '—'}</button>
@@ -147,15 +239,15 @@ export function initGitKoPlugin() {
       </div>
 
       <div id="gkk-p-attack">
-        <div style="${rowCss}"><span>Job:</span><select id="gkk-job" style="${inpCss};flex:1">${Object.entries(JOB_SKILLS).map(([k, v]) => `<option value="${k}" ${mem.job === k ? 'selected' : ''}>${v.label}</option>`).join('')}</select></div>
+        <div style="${rowCss}"><span>Job:</span><select id="gkk-job" style="${inpCss};flex:1">${Object.entries(JOB_PROFILES).map(([k, v]) => `<option value="${k}" ${mem.job === k ? 'selected' : ''}>${v.label}</option>`).join('')}</select></div>
         <div style="${rowCss}"><span>Hız (ms):</span><input id="gkk-speed" type="number" min="150" max="2000" step="50" value="${mem.speedMs}" style="${inpCss};width:62px"><span>Menzil:</span><input id="gkk-range" type="number" min="10" max="150" value="${mem.rangeM}" style="${inpCss};width:50px"></div>
         <div style="${rowCss}">
           <label style="display:flex;align-items:center;gap:4px;cursor:pointer"><input id="gkk-target" type="checkbox" ${mem.autoTarget ? 'checked' : ''}> Oto Target</label>
-          <label style="display:flex;align-items:center;gap:4px;cursor:pointer"><input id="gkk-r" type="checkbox" ${mem.rAttack ? 'checked' : ''}> R+Skill Paket</label>
+          <label style="display:flex;align-items:center;gap:4px;cursor:pointer"><input id="gkk-r" type="checkbox" ${mem.rAttack ? 'checked' : ''}> R+Skill Kombo</label>
         </div>
         <div style="${rowCss}">
-          <label style="display:flex;align-items:center;gap:4px;cursor:pointer"><input id="gkk-buff" type="checkbox" ${mem.autoBuff ? 'checked' : ''}> Oto Wolf/Buff</label>
-          <span>Hız x:</span><input id="gkk-move" type="number" min="1.0" max="3.0" step="0.2" value="${mem.moveMult}" style="${inpCss};width:50px">
+          <label style="display:flex;align-items:center;gap:4px;cursor:pointer"><input id="gkk-buff" type="checkbox" ${mem.autoBuff ? 'checked' : ''}> Oto Buff/Sprint</label>
+          <span>Yürüme:</span><input id="gkk-move" type="number" min="0.8" max="2.5" step="0.2" value="${mem.moveMult}" style="${inpCss};width:50px">
         </div>
       </div>
 
@@ -174,7 +266,7 @@ export function initGitKoPlugin() {
         </div>
         <div style="${rowCss}">
           <label style="display:flex;align-items:center;gap:4px;cursor:pointer"><input id="gkk-supply" type="checkbox" ${mem.autoSupply ? 'checked' : ''}> Oto Tedarik & RPR (0x25)</label>
-          <button id="gkk-do-supply" style="${inpCss};cursor:pointer">Tedarik</button>
+          <button id="gkk-do-supply" style="${inpCss};cursor:pointer">RPR Yap</button>
         </div>
         <div style="${rowCss}"><button id="gkk-reset" style="${inpCss};width:100%;cursor:pointer">Bellek Sıfırla</button></div>
       </div>
@@ -188,30 +280,11 @@ export function initGitKoPlugin() {
       </div>
 
       <div id="gkk-stats" style="font-size:11px;opacity:.88;border-top:1px solid rgba(255,255,255,0.12);padding-top:5px;margin-top:4px">
-        Bellek: ${mem.kills} kill · ${mem.looted} kutu · ${mem.supplies} tedarik
+        Hazır · ${mem.kills} kill · ${mem.looted} kutu · ${mem.supplies} RPR
       </div>
     </div>
   `;
   document.body.append(box);
-
-  // Dragging
-  {
-    const head = box.querySelector('#gkk-head');
-    let drag = null;
-    head.addEventListener('pointerdown', (e) => {
-      if (e.target.closest('button')) return;
-      const r = box.getBoundingClientRect();
-      drag = { dx: e.clientX - r.left, dy: e.clientY - r.top };
-      head.setPointerCapture(e.pointerId);
-    });
-    head.addEventListener('pointermove', (e) => {
-      if (!drag) return;
-      box.style.right = 'auto'; box.style.bottom = 'auto';
-      box.style.left = Math.max(4, e.clientX - drag.dx) + 'px';
-      box.style.top = Math.max(4, e.clientY - drag.dy) + 'px';
-    });
-    head.addEventListener('pointerup', () => { drag = null; });
-  }
 
   const $ = (s) => box.querySelector(s);
   const logPkt = (dir, op, detail) => {
@@ -235,115 +308,224 @@ export function initGitKoPlugin() {
   box.querySelectorAll('.gkk-tab').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.t)));
   showTab(mem.tab || 'attack');
 
-  // Unified KO SendPacket dispatcher
-  function SendPacket(opcode, payload = {}) {
-    const ko = window.__ko;
-    if (!ko?.sb) return Promise.resolve(null);
-    if (opcode === OPCODE.WIZ_MAGIC_PROCESS || opcode === OPCODE.WIZ_ATTACK) {
-      logPkt('SEND', opcode, `skill=${payload.skillId || 0} mob=${payload.mobId}`);
-      return ko.sb.rpc('mob_attack', { p_char: payload.charId, p_mob: payload.mobId, p_dmg: payload.dmg || 75 }).then((res) => {
-        if (res?.data?.ok) logPkt('RECV', opcode, `dmg=${res.data.damage} hp=${res.data.hp}`);
-        return res;
-      });
-    }
-    if (opcode === OPCODE.WIZ_ITEM_GET) {
-      logPkt('SEND', opcode, `box=${payload.boxId}`);
-      return ko.sb.rpc('pet_topla', { p_char: payload.charId, p_box: payload.boxId }).then((res) => {
-        if (res?.data?.ok) logPkt('RECV', opcode, `looted=ok`);
-        return res;
-      });
-    }
-    if (opcode === OPCODE.WIZ_TRADE_NPC) {
-      logPkt('SEND', opcode, 'RPR+Supply');
-      if (ko.character) {
-        ko.character.hp = ko.character.max_hp || ko.character.hp;
-        ko.character.mp = ko.character.max_mp || ko.character.mp;
+  // Dragging
+  {
+    const head = box.querySelector('#gkk-head');
+    let drag = null;
+    head.addEventListener('pointerdown', (e) => {
+      if (e.target.closest('button')) return;
+      const r = box.getBoundingClientRect();
+      drag = { dx: e.clientX - r.left, dy: e.clientY - r.top };
+      head.setPointerCapture(e.pointerId);
+    });
+    head.addEventListener('pointermove', (e) => {
+      if (!drag) return;
+      box.style.right = 'auto'; box.style.bottom = 'auto';
+      box.style.left = Math.max(4, e.clientX - drag.dx) + 'px';
+      box.style.top = Math.max(4, e.clientY - drag.dy) + 'px';
+    });
+    head.addEventListener('pointerup', () => { drag = null; });
+  }
+
+  async function useInventoryPot(ko, chr, isHp) {
+    const items = ko.state?.inv?.items;
+    if (items) {
+      for (const [slot, entry] of items) {
+        if (slot < 14 || slot > 41) continue;
+        const num = Number(entry?.row?.item_num || 0);
+        const kind = Number(entry?.it?.Kind || 0);
+        const nm = String(entry?.it?.strName || '');
+        const matchHp = kind === 97 || (num >= 389010000 && num <= 389015999) || /hp|healing pot|water of/i.test(nm);
+        const matchMp = kind === 98 || (num >= 389016000 && num <= 389021999) || /mp|mana pot|potion of soul/i.test(nm);
+        if ((isHp && matchHp) || (!isHp && matchMp)) {
+          const { data } = await ko.sb.rpc('esya_kullan', { p_char: chr.id, p_slot: slot });
+          if (data?.ok) {
+            ko.state.combat?.applyStats?.(data);
+            ko.state.inv?.reload?.();
+            ko.state.combat?.benFx?.(isHp ? 10001 : 10002, { boyut: 0.7 });
+            logPkt('SEND', OPCODE.WIZ_ITEM_GET, `${isHp ? 'HP' : 'MP'} pot slot=${slot}`);
+            return true;
+          }
+        }
       }
-      mem.supplies++; saveMem(mem);
-      $('#gkk-stats').textContent = `Bellek: ${mem.kills} kill · ${mem.looted} kutu · ${mem.supplies} tedarik`;
-      return Promise.resolve({ data: { ok: true } });
     }
-    if (opcode === OPCODE.WIZ_TOWN) {
-      logPkt('SEND', opcode, 'TOWN');
-      if (ko.player?.position) { ko.player.position.x = 305; ko.player.position.z = 353; }
-      return Promise.resolve({ data: { ok: true } });
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: isHp ? '9' : '0', bubbles: true }));
+    return false;
+  }
+
+  async function doSupplyRepair(ko) {
+    const chr = KO_PTR.readChr();
+    if (!ko?.sb || !chr) return;
+    logPkt('SEND', OPCODE.WIZ_TRADE_NPC, 'RPR+Supply');
+    const { data } = await ko.sb.rpc('npc_repair', { p_char: chr.id, p_onay: true });
+    if (data?.ok) {
+      ko.state?.inv?.reload?.();
+      ko.hud?.notice?.('Koxp: Eşyalar tamir edildi (RPR).', 'bilgi');
+      logPkt('RECV', OPCODE.WIZ_TRADE_NPC, `repaired=${data.adet ?? 0} cost=${data.tutar ?? 0}`);
     }
-    return Promise.resolve(null);
+    mem.supplies++; saveMem(mem);
+    $('#gkk-stats').textContent = `RPR tamam · ${mem.kills} kill · ${mem.looted} kutu · ${mem.supplies} RPR`;
+  }
+
+  async function doTown(ko) {
+    const chr = KO_PTR.readChr();
+    if (!ko || !chr) return;
+    logPkt('SEND', OPCODE.WIZ_TOWN, 'TOWN');
+    ko.state?.combat?.cancel?.();
+    if (typeof ko.hud?.onTown === 'function') ko.hud.onTown();
+    else {
+      await ko.sb?.rpc?.('town', { p_char: chr.id }).catch(() => {});
+      if (ko.player?.position) {
+        ko.player.position.x = 306; ko.player.position.z = 352;
+        if (ko.state?.heightAt) ko.player.position.y = ko.state.heightAt(306, 352);
+      }
+    }
+  }
+
+  async function collectNearbyBoxes(ko, chr) {
+    if (!ko?.sb) return;
+    const { data: rows } = await ko.sb.from('loot_boxes').select('id,x,z').eq('zone', chr.zone).limit(10);
+    for (const r of rows || []) {
+      const d = Math.hypot((r.x ?? chr.x) - chr.x, (r.z ?? chr.z) - chr.z);
+      if (d > Math.max(45, mem.rangeM)) continue;
+      logPkt('SEND', OPCODE.WIZ_ITEM_GET, `box=${r.id}`);
+      const res = await ko.sb.rpc('pet_topla', { p_char: chr.id, p_box: r.id, p_x: chr.x, p_z: chr.z }).catch(() => null);
+      if (res?.data?.ok) {
+        mem.looted++; saveMem(mem);
+        ko.state?.inv?.reload?.();
+        if (res.data.total_gold != null) ko.state?.combat?.applyStats?.({ gold: res.data.total_gold });
+        logPkt('RECV', OPCODE.WIZ_ITEM_GET, `gold=+${res.data.gold || 0} items=${res.data.alinan?.length || 0}`);
+      }
+    }
   }
 
   function stepRoute(ko) {
     if (!mem.autoRoute || !mem.waypoints.length || !ko?.player?.position) return;
     const wp = mem.waypoints[mem.wpIdx % mem.waypoints.length];
-    const p = ko.player.position;
-    const dx = wp.x - p.x, dz = wp.z - p.z, d = Math.hypot(dx, dz);
-    if (d < 1.8) { mem.wpIdx = (mem.wpIdx + 1) % mem.waypoints.length; saveMem(mem); }
+    const d = Math.hypot(wp.x - ko.player.position.x, wp.z - ko.player.position.z);
+    if (d < 2.0) { mem.wpIdx = (mem.wpIdx + 1) % mem.waypoints.length; saveMem(mem); }
     else {
-      const s = Math.min(d, 0.85 * (Number(mem.moveMult) || 1));
-      p.x += (dx / d) * s; p.z += (dz / d) * s;
-      if (ko.state?.heightAt) p.y = ko.state.heightAt(p.x, p.z);
+      moveStepToward(ko, wp.x, wp.z, 2.2 * (Number(mem.moveMult) || 1.2));
+      logPkt('SEND', OPCODE.WIZ_MOVE, `wp=(${wp.x},${wp.z})`);
     }
   }
 
-  function step() {
-    if (!mem.active) return;
-    const ko = window.__ko;
-    const chr = KO_PTR.readChr();
-    if (!chr) return;
-    const prof = JOB_SKILLS[mem.job] || JOB_SKILLS.rogue;
-    const sk = prof.skills[skillIdx % prof.skills.length];
-    skillIdx++; tick++;
+  async function step() {
+    if (!mem.active || busyStep) return;
+    busyStep = true;
+    try {
+      const ko = window.__ko;
+      const chr = KO_PTR.readChr();
+      const cb = ko?.state?.combat;
+      if (!ko || !chr || !cb || cb.dead || ko.state?.baslamadi) return;
 
-    if (mem.autoTown && chr.hp > 0 && chr.hp < chr.maxHp * (mem.townPct / 100)) SendPacket(OPCODE.WIZ_TOWN);
-    if (mem.autoPotHp && chr.hp > 0 && chr.hp < chr.maxHp * (mem.hpPct / 100)) window.dispatchEvent(new KeyboardEvent('keydown', { key: '9', bubbles: true }));
-    if (mem.autoPotMp && chr.mp >= 0 && chr.mp < chr.maxMp * (mem.mpPct / 100)) window.dispatchEvent(new KeyboardEvent('keydown', { key: '0', bubbles: true }));
+      tick++;
+      const now = performance.now();
+      const hasBow = !!cb.takiliYay?.();
+      const yetenekler = await loadYetenekler();
+      const { attacks, buffs, heals } = pickClassSkills(yetenekler, chr, mem.job, hasBow);
 
-    stepRoute(ko);
+      if (mem.autoTown && chr.hp > 0 && chr.hp < chr.maxHp * (mem.townPct / 100) && now > townCd) {
+        townCd = now + 8000;
+        await doTown(ko);
+        return;
+      }
 
-    if (mem.autoTarget) {
-      const mob = KO_PTR.findNearestMob(mem.rangeM);
-      if (mob) {
-        const cb = ko.state?.combat;
-        cb?.sec?.(mob);
-        if (sk.heal && chr.hp < chr.maxHp * 0.8) {
-          ko.character.hp = Math.min(chr.maxHp, chr.hp + sk.heal);
-          logPkt('SEND', OPCODE.WIZ_MAGIC_PROCESS, `skill=${sk.id}(${sk.name})`);
-        } else {
-          const dmg = (sk.dmg || 80) + Math.floor(Math.random() * 35);
-          SendPacket(mem.rAttack ? OPCODE.WIZ_MAGIC_PROCESS : OPCODE.WIZ_ATTACK, { charId: chr.id, mobId: mob.id, skillId: sk.id, dmg }).then((res) => {
-            const d = res?.data;
-            if (!d?.ok) return;
-            if (d.hp != null) mob.hp = d.hp;
-            if (mob.pos) cb?.floatText?.(mob.pos, String(d.damage ?? dmg), '#ffdf5e');
-            if (d.killed) { mob.dead = true; mem.kills++; saveMem(mem); }
-            if (d.exp != null) ko.character.exp = d.exp;
-            if (d.level != null) ko.character.level = d.level;
-          });
+      if (mem.autoPotHp && chr.hp > 0 && chr.hp < chr.maxHp * (mem.hpPct / 100) && now > potHpCd) {
+        potHpCd = now + 1800;
+        await useInventoryPot(ko, chr, true);
+      }
+      if (mem.autoPotMp && chr.mp < chr.maxMp * (mem.mpPct / 100) && now > potMpCd) {
+        potMpCd = now + 2000;
+        await useInventoryPot(ko, chr, false);
+      }
+
+      if (mem.autoBuff && buffs.length && tick % 18 === 0 && !cb.genie?.mesgul?.()) {
+        const bf = buffs[buffIdx++ % buffs.length];
+        const bNext = skillCd.get(bf.id) || 0;
+        if (now >= bNext && chr.mp >= (bf.mp || 0)) {
+          skillCd.set(bf.id, now + Math.max(8000, (bf.bekleme || 45) * 1000));
+          logPkt('SEND', OPCODE.WIZ_MAGIC_PROCESS, `buff=${bf.id}(${bf.ad})`);
+          await cb.useSkill?.(bf);
         }
       }
-    }
 
-    if (mem.autoBuff && tick % 20 === 0) logPkt('SEND', OPCODE.WIZ_MAGIC_PROCESS, `buff=${prof.buff.id}(${prof.buff.name})`);
-    if (mem.autoSupply && tick % 75 === 0) SendPacket(OPCODE.WIZ_TRADE_NPC);
+      if (mem.autoSupply && tick % 120 === 0) await doSupplyRepair(ko);
 
-    if (mem.autoLoot && ko?.sb) {
-      ko.sb.from('loot_boxes').select('id').eq('zone', chr.zone).limit(5).then(({ data: rows }) => {
-        for (const r of rows || []) {
-          SendPacket(OPCODE.WIZ_ITEM_GET, { charId: chr.id, boxId: r.id }).then((res) => {
-            if (res?.data?.ok) { mem.looted++; saveMem(mem); }
-          });
+      if (mem.autoLoot && tick % 3 === 0) await collectNearbyBoxes(ko, chr);
+
+      let statusSkill = attacks[0]?.ad || 'R-Attack';
+      if (mem.autoTarget) {
+        let mob = cb.target && !cb.genie?.olu?.(cb.target) && Number(cb.target.hp) > 0 ? cb.target : null;
+        if (!mob) {
+          if (lastKilledMobId != null) {
+            mem.kills++; saveMem(mem);
+            lastKilledMobId = null;
+          }
+          mob = KO_PTR.findNearestMob(mem.rangeM);
         }
-      }).catch(() => {});
-    }
+        if (mob) {
+          lastKilledMobId = mob.id;
+          cb.genie?.sec?.(mob);
+          const dx = mob.pos.x - chr.x, dz = mob.pos.z - chr.z;
+          const distM = Math.hypot(dx, dz);
+          const atkSk = attacks.length ? attacks[skillIdx % attacks.length] : null;
+          const ranged = atkSk ? (atkSk.tip1 === 2 || atkSk.tip1 === 3) : hasBow;
+          const reach = ranged ? (atkSk?.tip1 === 2 ? (cb.yayMenzili?.() || 22) : 17) : 2.9;
 
-    $('#gkk-stats').textContent = `Bellek: ${mem.kills} kill · ${mem.looted} kutu · ${mem.supplies} tedarik · ${sk.name}`;
+          if (distM > reach) {
+            moveStepToward(ko, mob.pos.x, mob.pos.z, 2.5 * (Number(mem.moveMult) || 1.2));
+            statusSkill = `Koşuyor → ${mob.t?.name || 'Mob'} (${Math.round(distM)}m)`;
+          } else {
+            ko.state.target = null;
+            ko.state.yaw = Math.atan2(dx, dz);
+            if (mem.rAttack && !ranged && !cb.genie?.saldiriyor?.()) {
+              cb.genie?.saldir?.(mob);
+            }
+            if (atkSk && !cb.genie?.mesgul?.() && chr.mp >= (atkSk.mp || 0)) {
+              const cdAt = skillCd.get(atkSk.id) || 0;
+              if (now >= cdAt) {
+                skillIdx++;
+                const cdMs = Math.max(450, (Number(atkSk.bekleme) || 10) * 100);
+                skillCd.set(atkSk.id, now + cdMs);
+                statusSkill = atkSk.ad;
+                logPkt('SEND', OPCODE.WIZ_MAGIC_PROCESS, `skill=${atkSk.id}(${atkSk.ad}) mob=${mob.id}`);
+                const res = await cb.useSkill?.(atkSk);
+                if (res?.ok) logPkt('RECV', OPCODE.WIZ_MAGIC_PROCESS, `ok mob=${mob.id}`);
+              }
+            }
+          }
+        } else {
+          stepRoute(ko);
+          statusSkill = mem.autoRoute && mem.waypoints.length ? 'Oto Rota' : 'Hedef Aranıyor';
+        }
+      } else {
+        stepRoute(ko);
+      }
+
+      if (heals.length && chr.hp > 0 && chr.hp < chr.maxHp * 0.6 && !cb.genie?.mesgul?.()) {
+        const hs = heals[0];
+        if (chr.mp >= (hs.mp || 0) && now >= (skillCd.get(hs.id) || 0)) {
+          skillCd.set(hs.id, now + 2200);
+          await cb.useSkill?.(hs);
+        }
+      }
+
+      $('#gkk-stats').textContent = `Aktif · ${mem.kills} kill · ${mem.looted} kutu · ${mem.supplies} RPR · ${statusSkill}`;
+    } finally {
+      busyStep = false;
+    }
   }
 
   function syncLoop() {
     if (timer) { clearInterval(timer); timer = null; }
-    if (mem.active) timer = setInterval(step, Math.max(150, Number(mem.speedMs) || 360));
+    if (mem.active) timer = setInterval(() => { step().catch(() => {}); }, Math.max(180, Number(mem.speedMs) || 360));
     const btn = $('#gkk-toggle');
     btn.textContent = mem.active ? 'AÇIK' : 'KAPALI';
     btn.style.background = mem.active ? '#2c7a3f' : '#2a2f3d';
+    if (!mem.active) {
+      $('#gkk-stats').textContent = `Duraklatıldı · ${mem.kills} kill · ${mem.looted} kutu · ${mem.supplies} RPR`;
+    }
     saveMem(mem);
   }
 
@@ -356,14 +538,14 @@ export function initGitKoPlugin() {
   });
   $('#gkk-job').addEventListener('change', (e) => { mem.job = e.target.value; e.target.blur(); syncLoop(); });
   $('#gkk-speed').addEventListener('change', (e) => { mem.speedMs = Number(e.target.value) || 360; syncLoop(); });
-  $('#gkk-range').addEventListener('change', (e) => { mem.rangeM = Number(e.target.value) || 60; saveMem(mem); });
+  $('#gkk-range').addEventListener('change', (e) => { mem.rangeM = Number(e.target.value) || 55; saveMem(mem); });
   $('#gkk-target').addEventListener('change', (e) => { mem.autoTarget = e.target.checked; saveMem(mem); });
   $('#gkk-r').addEventListener('change', (e) => { mem.rAttack = e.target.checked; saveMem(mem); });
   $('#gkk-buff').addEventListener('change', (e) => { mem.autoBuff = e.target.checked; saveMem(mem); });
-  $('#gkk-move').addEventListener('change', (e) => { mem.moveMult = Number(e.target.value) || 1.4; saveMem(mem); });
+  $('#gkk-move').addEventListener('change', (e) => { mem.moveMult = Number(e.target.value) || 1.2; saveMem(mem); });
   $('#gkk-loot').addEventListener('change', (e) => { mem.autoLoot = e.target.checked; saveMem(mem); });
   $('#gkk-pot-hp').addEventListener('change', (e) => { mem.autoPotHp = e.target.checked; saveMem(mem); });
-  $('#gkk-hp-pct').addEventListener('change', (e) => { mem.hpPct = Number(e.target.value) || 65; saveMem(mem); });
+  $('#gkk-hp-pct').addEventListener('change', (e) => { mem.hpPct = Number(e.target.value) || 68; saveMem(mem); });
   $('#gkk-pot-mp').addEventListener('change', (e) => { mem.autoPotMp = e.target.checked; saveMem(mem); });
   $('#gkk-mp-pct').addEventListener('change', (e) => { mem.mpPct = Number(e.target.value) || 35; saveMem(mem); });
   $('#gkk-town').addEventListener('change', (e) => { mem.autoTown = e.target.checked; saveMem(mem); });
@@ -379,7 +561,7 @@ export function initGitKoPlugin() {
     $('#gkk-route').parentElement.lastChild.textContent = ' Oto Rota (0)';
   });
   $('#gkk-supply').addEventListener('change', (e) => { mem.autoSupply = e.target.checked; saveMem(mem); });
-  $('#gkk-do-supply').addEventListener('click', () => SendPacket(OPCODE.WIZ_TRADE_NPC));
+  $('#gkk-do-supply').addEventListener('click', () => doSupplyRepair(window.__ko));
   $('#gkk-pkt-send').addEventListener('click', () => {
     const hex = $('#gkk-pkt-hex').value.trim(); if (!hex) return;
     logPkt('INJ', parseInt(hex.slice(0, 2), 16) || 0, hex);
@@ -387,6 +569,7 @@ export function initGitKoPlugin() {
   });
   $('#gkk-reset').addEventListener('click', () => { Object.assign(mem, DEFAULT_MEM); saveMem(mem); location.reload(); });
 
+  window.__koKoxp = { step, doSupplyRepair, doTown, mem };
   if (mem.active) syncLoop();
 }
 

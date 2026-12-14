@@ -4,9 +4,9 @@ import { kurOyunSaati, gmSaat, oyunSaatiDegisti, koSaat } from './oyun-saati.js'
 import './arkaplan.js';   // gizli sekmede oyun sürer (worker zamanlayıcı) — ilk yüklenmeli
 import './tarayici-kilidi.js';
 import * as THREE from '../vendor/three.module.min.js';
-import { loadZone, buildTerrain, makeHeightFn, makeNormalFn, yuzeyYukle } from './terrain.js';
+import { loadZone, buildTerrain, makeHeightFn, makeNormalFn, yuzeyYukle, clearCoveredTerrain } from './terrain.js';
 import { Collision, moveStep } from './collision.js';
-import { loadObjects } from './objects.js';
+import { loadObjects, buildCollisionMasonry } from './objects.js';
 import { loadWater } from './water.js';
 import { loadSky, buildSky } from './sky.js';
 import { hud, relayout } from './hud.js';
@@ -217,7 +217,6 @@ const tuval = { pr: null, w: 0, h: 0, uygula: () => {} };
 }
 renderer.setPixelRatio(Math.min(Math.max(devicePixelRatio || 1, 1.25), 2));
 renderer.outputColorSpace = THREE.SRGBColorSpace;
-{ const R = renderer; try { const gl = R.getContext(); let k = null; try { k = localStorage.getItem('ko-canli-renk'); } catch {} if (k !== '0' && !/Edg\//.test(navigator.userAgent) && 'drawingBufferColorSpace' in gl) gl.drawingBufferColorSpace = 'display-p3'; } catch {} }   // (5.11) Chrome'da Edge'deki canlı renkler: çizim tamponu Display-P3 sayılır (sRGB değerleri geniş gamda yorumlanır, Edge'in renk yönetimsiz görüntüsü gibi); kapatmak: localStorage ko-canli-renk = 0
 const scene = new THREE.Scene();
 // KO Option.ini [ViewPort] Distance 512; burada çizim 420 m, sis 30 m'den başlar (KO'daki uzak mavi pus)
 const VIEW_DIST = 260;   // Full HD görüş mesafesi: ağaç, çit, yapılar pop-in yapmaz
@@ -226,7 +225,7 @@ const FOG_NEAR = 75;
 const FOG_YOGUN = 1.15;
 const FOG_FAR = FOG_NEAR + (WORLD_DIST - FOG_NEAR) / FOG_YOGUN;
 const FX = { ...loadSettings().fx };
-const fogColor = new THREE.Color().setHex(0x70cdba, THREE.SRGBColorSpace);
+const fogColor = new THREE.Color().setHex(0x8eaac4, THREE.SRGBColorSpace);
 // KO oyun saati (gün döngüsü): sunucu saati — Türkiye (UTC+3) gerçek saati; test/GM için window.KO_SAAT (sn) veya ?saat=SS:DD
 const _saatQ = /^(\d{1,2})(?::(\d{2}))?$/.exec(new URLSearchParams(location.search).get('saat') || '');
 function oyunSaati() {
@@ -238,7 +237,7 @@ function oyunSaati() {
 }
 scene.background = new THREE.Color().setHex(0x184a70, THREE.SRGBColorSpace);
 scene.fog = new THREE.Fog(fogColor, FOG_NEAR, FOG_FAR);
-const camera = new THREE.PerspectiveCamera(55, 1, 0.5, WORLD_DIST + 64);
+const camera = new THREE.PerspectiveCamera(55, 1, 0.15, WORLD_DIST + 64);
 // KO/Direct3D sol-el koordinat sistemi kullanır; WebGL sağ-el. Tüm dünya z ekseninde aynalanır,
 // böylece oyun mantığı orijinal KO koordinatlarıyla (x, y, z) çalışır ve görüntü ayna olmaz.
 const world = new THREE.Group(); world.scale.z = -1; scene.add(world);
@@ -459,6 +458,14 @@ function yurIsaretGuncelle() {
 // ---------------- durum
 const state = {
   heightAt: () => 0, world: 1024, terrain: null,
+  surfaceAt: (x, z, refY = null) => {
+    let y = state.heightAt?.(x, z) ?? 0;
+    if (state.col?.heightBelow) {
+      const yc = state.col.heightBelow(x, Math.max(y, refY ?? y) + 12.0, z);
+      if (Number.isFinite(yc) && yc > y && yc < y + 12.0) y = yc;
+    }
+    return y;
+  },
   yaw: 0,                 // oyuncunun baktığı yön
   camYaw: Math.PI, camPitch: 0.4, camDist: 10.8,   // varsayılan bakış: hafif yukarıdan (en uzak 12 m)
   target: null, speed: 5.25, run: true,   // KO'dan %30 yavaş (istek)
@@ -770,17 +777,60 @@ function tickIc() {
   }
 
   kenarKaydir(dt);
-  // üçüncü şahıs kamera (araziye girmez)
+  // üçüncü şahıs kamera (arazi, duvar ve katı nesnelere girmez)
   let cx = p.x + Math.sin(state.camYaw) * Math.cos(state.camPitch) * state.camDist;
   let cz = p.z + Math.cos(state.camYaw) * Math.cos(state.camPitch) * state.camDist;
   let cy = p.y + 1.6 + Math.sin(state.camPitch) * state.camDist;
-  cy = Math.max(cy, state.heightAt(cx, cz) + 0.8);
-  if (state.col) {
-    const hx = p.x, hy = p.y + 1.6, hz = p.z;
-    let vx = cx - hx, vy = cy - hy, vz = cz - hz; const L = Math.hypot(vx, vy, vz); vx /= L; vy /= L; vz /= L;
-    const hit = state.col.segment(hx, hy, hz, vx, vy, vz, L);
-    if (hit >= 0 && hit > 0.6) { const k = hit - 0.3; cx = hx + vx * k; cy = hy + vy * k; cz = hz + vz * k; }
+  const hx = p.x, hy = p.y + 1.55, hz = p.z;
+  const vx = cx - hx, vy = cy - hy, vz = cz - hz, L = Math.hypot(vx, vy, vz);
+  if (L > 0.05) {
+    const dx = vx / L, dy = vy / L, dz = vz / L;
+    const rx = Math.cos(state.camYaw), rz = -Math.sin(state.camYaw);
+    let bestHit = -1;
+    // Multi-ray collision against collision.bin
+    if (state.col) {
+      const offsets = [[0, 0], [rx * 0.36, rz * 0.36], [-rx * 0.36, -rz * 0.36], [0, 0.25], [0, -0.22]];
+      for (let i = 0; i < offsets.length; i++) {
+        const ox = offsets[i][0], oz = i >= 3 ? 0 : offsets[i][1], oy = i >= 3 ? offsets[i][1] : 0;
+        const tx = cx + ox - hx, ty = cy + oy - hy, tz = cz + oz - hz;
+        const tl = Math.hypot(tx, ty, tz);
+        if (tl < 0.05) continue;
+        const h = state.col.segment(hx, hy, hz, tx / tl, ty / tl, tz / tl, tl);
+        if (h >= 0 && (bestHit < 0 || h < bestHit)) bestHit = h;
+      }
+    }
+    // Also raycast solid opaque world objects (buildings, pillars, pavilions, tree trunks not in collision.bin)
+    if (state.objects) {
+      if (!state._camRay) state._camRay = new THREE.Raycaster();
+      const camRay = state._camRay;
+      camRay.near = 0.85; camRay.far = L;
+      const origW = toThree(hx, hy, hz);
+      const dirW = new THREE.Vector3(dx, dy, -dz).normalize();
+      camRay.set(origW, dirW);
+      if (!state._solidCamObjs) {
+        state._solidCamObjs = state.objects.children.filter((m) => m.isInstancedMesh && m.material && !m.material.transparent && !m.material.alphaTest);
+      }
+      const visSolid = state._solidCamObjs.filter((m) => m.visible && m.count > 0);
+      const hits = visSolid.length ? camRay.intersectObjects(visSolid, false) : [];
+      if (hits.length && hits[0].distance < (bestHit < 0 ? L : bestHit)) {
+        bestHit = hits[0].distance;
+      }
+    }
+    const targetK = bestHit >= 0 ? Math.max(1.65, bestHit - 0.42) : L;
+    if (!Number.isFinite(state._camBoom)) state._camBoom = L;
+    const damp = 1 - Math.exp(-(targetK < state._camBoom ? 18 : 7) * Math.min(0.05, dt || 0.016));
+    state._camBoom += (targetK - state._camBoom) * damp;
+    if (state._camBoom < L - 0.02) {
+      cx = hx + dx * state._camBoom; cy = hy + dy * state._camBoom; cz = hz + dz * state._camBoom;
+    }
+    // Keep camera above terrain surface along the boom
+    for (let s = 0.35; s <= 1.0; s += 0.22) {
+      const sx = hx + (cx - hx) * s, sz = hz + (cz - hz) * s;
+      const th = state.heightAt(sx, sz) + 0.55;
+      if (s > 0.85) cy = Math.max(cy, th);
+    }
   }
+  cy = Math.max(cy, state.heightAt(cx, cz) + 0.65);
   camera.position.copy(toThree(cx, cy, cz));
   if (state.nameSp) state.nameSp.visible = FX.names;   // kamera yakınken de isim görünür
   camera.lookAt(toThree(p.x, p.y + 1.6, p.z));
@@ -1054,6 +1104,9 @@ $('mini-dot').addEventListener('click', (e) => {
         if (objs?.userData.collision?.fmt === 'i16') { const q = new Int16Array(raw), k = objs.userData.collision.scale; f = new Float32Array(q.length); for (let i = 0; i < q.length; i++) f[i] = q[i] * k; }
         else f = new Float32Array(raw);
         state.col = new Collision(f, state.world);
+        clearCoveredTerrain(terrain, state.col);
+        const masonry = objs ? buildCollisionMasonry(f, objs) : null;
+        if (masonry) objs.add(masonry);
       }
     } catch (e) { console.warn('nesneler yüklenemedi', e); }
     // karakter modelleri (dönüştürülmüşse)
@@ -1754,8 +1807,12 @@ async function startMultiplayer({ sb, character }) {
     onMeta: (id, meta) => { const r = remotes.get(id) || remotes.get(Number(id)); if (!r) return; r.meta = { ...r.meta, ...meta }; gmEkUzak(id, r); gmAura(r.obj, GMS.has(Number(id)) && meta.gmfx !== false); if (!!r.obj.userData.genieIst !== !!meta.gn) genieUzak(r.obj, meta.gn); if (!!r.gz !== !!meta.gz) state.gorunmez?.uzakAyarla(r, meta.gz, meta.gzs); klanEtiketi(r.obj.userData.nameTag, meta.klan || null, !!meta.kl); unvanEtiketi(r.obj.userData.nameTag, meta.un || null);
       r.obj.userData.pelHam = meta.pel || null; r.obj.userData.pel = kralPel(id, r.meta.nation, meta.pel || null); if (r.obj.userData.chr) pelerinUygula(BOOT.sb, r.obj.userData.chr, r.meta.race, r.obj.userData.pel).catch(() => {});
       r.obj.userData.bo = meta.bo || 100; r.obj.userData.don = meta.don || null;
+      if (Array.isArray(meta.gear)) r.obj.userData.gear = meta.gear;
       const c = r.obj.userData.chr, fit = (m) => fitName(r.obj, m, r.obj.userData.nameTag);
-      if (c) { boyutUygula(c, r.obj.userData.bo, fit); donusumGorsel(c, r.obj.userData.don, fit, r.obj.userData.gear); }
+      if (c) {
+        if (Array.isArray(meta.gear) && meta.gear.length) donanimIzle(state.gearReady?.then(() => state.donanim?.applyGear(c, r.meta.race, meta.gear)).then(() => donusumGiydir(c, meta.gear)));
+        boyutUygula(c, r.obj.userData.bo, fit); donusumGorsel(c, r.obj.userData.don, fit, r.obj.userData.gear);
+      }
       state.pet?.uzak(id, meta.pt || null); },
     onGear: (id, gear) => {
       const r = remotes.get(id); if (!r) return;
@@ -1930,7 +1987,7 @@ async function startMultiplayer({ sb, character }) {
         await state.gearReady; const E = await import('./envanter.js');
         const gear = state.donanim ? state.donanim.gearCodes(kaskFiltre(E.kusanilanlar(d.esyalar || []))) : [];
         state.uzakKatil(id, { name: d.name, nation: d.nation, race: d.race, face: d.face ?? 0, hair: d.hair ?? 0, sr: d.sr ?? null, cls: d.class, level: d.level, gear, hayalet: 1 });
-        const y = state.heightAt?.(st.x, st.z) ?? 0;
+        const y = state.surfaceAt?.(st.x, st.z) ?? 0;
         state.uzakKonum(id, { x: st.x, y, z: st.z, yaw: Number(st.yaw) || 0, c: 'sit_breath', s: 0 });
       } catch (e) { console.warn('pazar hayalet', e); } finally { _hayaletIst.delete(id); }
     }

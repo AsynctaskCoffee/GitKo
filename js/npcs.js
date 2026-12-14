@@ -5,7 +5,8 @@ import * as THREE from '../vendor/three.module.min.js';
 import { mobFxTak } from './mobfx.js';
 import { mobSilahTak } from './mob-silah.js';
 import { fxEkle, fxEnDusuk, fxSadeceKart } from './fx.js';
-import { loadNpcMeta, createNpc } from './character.js';
+import { loadNpcMeta, createNpc, createCharacter, hasNpc } from './character.js';
+import { gearCodes, applyGear } from './donanim.js';
 
 const HIT_MAT = new THREE.MeshBasicMaterial({ visible: false });
 const HIT_GEO = new THREE.CylinderGeometry(0.55, 0.55, 2, 8).translate(0, 1, 0);
@@ -143,6 +144,82 @@ export async function spawnNpcs({ zone, world, state, nameSprite, remoteBase, sh
     const g = Math.max(0.6, s, gen);
     e.hit.scale.set(g, Math.max(0.5, top / 2), g);
   };
+  async function buildFallbackNpc(n) {
+    const nm = String(n.n || ''), id = Number(n.id) || 0;
+    // Non-humanoid statues, generators, and monuments
+    if (/chaotic\s*generator|generator|monument|statue|place clan|pedestal|anvil|gate|portal|chest|stone/i.test(nm)) {
+      const g = new THREE.Group();
+      const isGen = /chaotic|generator/i.test(nm);
+      const isGold = /1st/i.test(nm), isSilver = /2nd/i.test(nm);
+      const baseCol = isGen ? 0x2d3548 : isGold ? 0xd4af37 : isSilver ? 0xc0c8d4 : 0x9b7040;
+      const glowCol = isGen ? 0x38bdf8 : isGold ? 0xffd76a : 0x7dd3fc;
+      const ped = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.85, 1.15, 8).translate(0, 0.58, 0), new THREE.MeshLambertMaterial({ color: 0x3d4352 }));
+      g.add(ped);
+      const core = new THREE.Mesh(new THREE.OctahedronGeometry(isGen ? 0.55 : 0.42, 0), new THREE.MeshLambertMaterial({ color: baseCol, emissive: glowCol, emissiveIntensity: 0.45 }));
+      core.position.y = 1.75;
+      g.add(core);
+      const ringM = new THREE.Mesh(new THREE.TorusGeometry(0.68, 0.045, 6, 16), new THREE.MeshBasicMaterial({ color: glowCol }));
+      ringM.position.y = 1.72;
+      ringM.rotation.x = Math.PI / 2;
+      g.add(ringM);
+      return {
+        group: g,
+        clip: 'breath',
+        has: () => true,
+        setClip() {},
+        update(dt, spd = 1) { core.rotation.y += dt * 1.1 * spd; ringM.rotation.z += dt * 0.7 * spd; core.position.y = 1.75 + Math.sin(performance.now() / 600) * 0.08; },
+      };
+    }
+    // Humanoid NPCs: spawn full animated KO character with role-appropriate armor & weapon
+    let race = 12, equip = [];
+    if (/guard|knight|captain|patrol|colosseum|arenamanager|arena/i.test(nm)) {
+      race = id % 2 === 0 ? 11 : 12;
+      equip = [
+        { slot: 1, num: 206003007 }, { slot: 4, num: 206001007 }, { slot: 10, num: 206002007 }, { slot: 12, num: 206004007 }, { slot: 13, num: 206005007 },
+        { slot: 6, num: 156110007 }, { slot: 8, num: 179101297 },
+      ];
+    } else if (/weapon|arms|blacksmith|hepa|shozin/i.test(nm)) {
+      race = 11;
+      equip = [
+        { slot: 1, num: 205003007 }, { slot: 4, num: 205001007 }, { slot: 10, num: 205002007 }, { slot: 12, num: 205004007 }, { slot: 13, num: 205005007 },
+        { slot: 6, num: 156210007 },
+      ];
+    } else if (/armor|rospel|hesta|cougar/i.test(nm)) {
+      race = 13;
+      equip = [
+        { slot: 1, num: 245003007 }, { slot: 4, num: 245001007 }, { slot: 10, num: 245002007 }, { slot: 12, num: 245004007 }, { slot: 13, num: 245005007 },
+        { slot: 6, num: 129101217 }, { slot: 8, num: 171510007 },
+      ];
+    } else if (/priest|iris|bishop|archbishop/i.test(nm)) {
+      race = 13;
+      equip = [
+        { slot: 1, num: 286003007 }, { slot: 4, num: 286001007 }, { slot: 10, num: 286002007 }, { slot: 12, num: 286004007 }, { slot: 13, num: 286005007 },
+        { slot: 6, num: 199101247 }, { slot: 8, num: 179101297 },
+      ];
+    } else if (/potion|clepio|karpis|magic|scroll|charon|kaishan/i.test(nm)) {
+      race = /kaishan|charon/i.test(nm) ? 12 : 13;
+      equip = [
+        { slot: 1, num: 266003007 }, { slot: 4, num: 266001007 }, { slot: 10, num: 266002007 }, { slot: 12, num: 266004007 }, { slot: 13, num: 266005007 },
+        { slot: 6, num: 189101307 },
+      ];
+    } else {
+      race = id % 3 === 0 ? 1 : id % 2 === 0 ? 13 : 12;
+      equip = [
+        { slot: 4, num: 265001007 }, { slot: 10, num: 265002007 }, { slot: 12, num: 265004007 }, { slot: 13, num: 265005007 },
+        { slot: 6, num: 181110007 },
+      ];
+    }
+    const api = await createCharacter(race, { face: id % 4, hair: (id * 3) % 4 }).catch(() => null);
+    if (!api) return null;
+    api.fxOk = false;
+    api.group.scale.z = -1;
+    Promise.resolve(state?.gearReady).then(() => {
+      const codes = gearCodes(equip.map((e) => ({ ...e, org: Math.floor(e.num / 1000) * 1000 })));
+      return applyGear(api, race, codes, true);
+    }).catch(() => {});
+    return api;
+  }
+
   const loadModel = (e) => {
     if (e.stub) { e.stub.removeFromParent(); e.stub = null; }
     if (e.api) { e.api._mobFx?.dur(); e.api.group.removeFromParent(); e.api = null; }
@@ -152,15 +229,17 @@ export async function spawnNpcs({ zone, world, state, nameSprite, remoteBase, sh
       e.stub = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.4, 1.8, 10).translate(0, 0.9, 0), STUB_MAT); e.holder.add(e.stub); fitTag(e);
     };
     if (e.n.gizli) { fitTag(e); return; }   // modelsiz NPC (ör. Monster Stone kapısı: haritanın kendi kapı nesnesi görünür, NPC yalnız tıklama alanı + isim)
-    if (!meta || !e.n.m) return stub();
-    createNpc(e.n.m).then((api) => {
+    const loaderP = (meta && e.n.m && hasNpc(e.n.m)) ? createNpc(e.n.m) : buildFallbackNpc(e.n);
+    loaderP.then((api) => {
       if (mk !== e.gen) return;
       if (!api) return stub();
       const s = (e.n.s || 100) / 100;
-      api.group.scale.set(s, s, s);
+      api.group.scale.x *= s; api.group.scale.y *= s; api.group.scale.z *= s;
       e.holder.add(api.group); e.api = api; fitTag(e);
-      mobFxTak(api, e.n.m, () => state?.fx, s);   // KO n3fxplug efektleri (anıtlar, kuleler, mancınıklar…)
-      mobSilahTak(api, { pid: Number(String(e.n.m).replace(/^npc_/, '')), sid: e.n.id, npc: true }).catch(() => {});   // KO NPC silahı (K_NPC iWeapon1/2: muhafız mızrağı / kalkanı…)
+      if (meta && hasNpc(e.n.m)) {
+        mobFxTak(api, e.n.m, () => state?.fx, s);
+        mobSilahTak(api, { pid: Number(String(e.n.m).replace(/^npc_/, '')), sid: e.n.id, npc: true }).catch(() => {});
+      }
     }).catch(stub);
   };
 

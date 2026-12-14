@@ -5,41 +5,88 @@
 (() => {
   const g = globalThis;
 
-  // Verified OpenKO item numbers from assets/solo/items.json
-  const GEAR_PRESETS = {
+  // Verified OpenKO item tiers (assets/solo/items.json) per class & level bracket
+  const WEAPON_POOLS = {
     warrior: [
-      { slot: 1, item_num: 205003007 }, { slot: 4, item_num: 205001007 },
-      { slot: 10, item_num: 205002007 }, { slot: 12, item_num: 205004007 },
-      { slot: 13, item_num: 205005007 }, { slot: 6, item_num: 156210007 },
-    ],
-    warrior2: [
-      { slot: 1, item_num: 205003008 }, { slot: 4, item_num: 205001008 },
-      { slot: 10, item_num: 205002008 }, { slot: 12, item_num: 205004008 },
-      { slot: 13, item_num: 205005008 }, { slot: 6, item_num: 149101227 },
+      [[120150007, 171510007], [120310007, 0], [125310007, 0]],                                 // Lv 1-29
+      [[126210007, 0], [136210007, 0], [156010007, 0]],                                         // Lv 30-54
+      [[156110007, 0], [131110007, 171510007], [121310007, 171510007]],                         // Lv 55-69
+      [[156210007, 0], [156210008, 0], [149101227, 0], [129101217, 179101297]],                 // Lv 70-83
     ],
     rogue: [
-      { slot: 1, item_num: 245003007 }, { slot: 4, item_num: 245001007 },
-      { slot: 10, item_num: 245002007 }, { slot: 12, item_num: 245004007 },
-      { slot: 13, item_num: 245005007 }, { slot: 6, item_num: 111210007 },
-      { slot: 8, item_num: 111110007 },
+      [[110450007, 110450007], [111010007, 110450007]],
+      [[111010007, 111010007], [111110007, 111010007]],
+      [[111110007, 111110007], [111210007, 111110007]],
+      [[111210007, 111210007], [111210007, 119101207], [119101207, 111110007]],
     ],
     archer: [
-      { slot: 1, item_num: 245003007 }, { slot: 4, item_num: 245001007 },
-      { slot: 10, item_num: 245002007 }, { slot: 12, item_num: 245004007 },
-      { slot: 13, item_num: 245005007 }, { slot: 6, item_num: 168410007 },
+      [[168210007, 0]],
+      [[168310007, 0], [168410007, 0]],
+      [[168410007, 0], [160450277, 0]],
+      [[160450277, 0], [169101237, 0]],
     ],
     mage: [
-      { slot: 1, item_num: 265003007 }, { slot: 4, item_num: 265001007 },
-      { slot: 10, item_num: 265002007 }, { slot: 12, item_num: 265004007 },
-      { slot: 13, item_num: 265005007 }, { slot: 6, item_num: 181110007 },
+      [[180110007, 0]],
+      [[181010007, 0], [181110007, 0]],
+      [[181110007, 0], [180110277, 0], [180110287, 0], [180110297, 0]],
+      [[189101307, 0], [189201267, 0], [189301277, 0], [189401287, 0]],
     ],
     priest: [
-      { slot: 1, item_num: 285003007 }, { slot: 4, item_num: 285001007 },
-      { slot: 10, item_num: 285002007 }, { slot: 12, item_num: 285004007 },
-      { slot: 13, item_num: 285005007 }, { slot: 6, item_num: 146210007 },
-      { slot: 8, item_num: 179101297 },
+      [[140410007, 171510007]],
+      [[191110007, 171510007], [146210007, 0]],
+      [[190250277, 179101297], [146210007, 0], [190250297, 179101297]],
+      [[199101247, 179101297], [146210007, 0], [190250287, 179101297]],
     ],
   };
+
+  function buildBotEquipment(bCls, isArcher, level, seed, getItemFn) {
+    const grpPrefix = (bCls === 1 || bCls === 13) ? 20 : bCls === 2 ? 24 : bCls === 3 ? 26 : 28;
+    const armorTier = level < 20 ? 1 : level < 40 ? 3 : level < 55 ? 4 : level < 70 ? 5 : 6;
+    const plus = level >= 78 && (seed % 3 === 0) ? 8 : 7;
+    const armorSlots = [[1, 3], [4, 1], [10, 2], [12, 4], [13, 5]]; // [equipSlot, armorPartDigit]
+    const list = armorSlots.map(([slot, p]) => {
+      const item_num = grpPrefix * 10000000 + armorTier * 1000000 + p * 1000 + plus;
+      return { slot, item_num, count: 1, durability: 9000, items: getItemFn ? getItemFn(item_num) : null };
+    });
+
+    const poolKey = (bCls === 1 || bCls === 13) ? 'warrior' : bCls === 2 ? (isArcher ? 'archer' : 'rogue') : bCls === 3 ? 'mage' : 'priest';
+    const bracket = level < 30 ? 0 : level < 55 ? 1 : level < 70 ? 2 : 3;
+    const pool = WEAPON_POOLS[poolKey][bracket];
+    const [rh, lh] = pool[seed % pool.length];
+    if (rh) list.push({ slot: 6, item_num: rh, count: 1, durability: 9500, items: getItemFn ? getItemFn(rh) : null });
+    if (lh) list.push({ slot: 8, item_num: lh, count: 1, durability: 9500, items: getItemFn ? getItemFn(lh) : null });
+
+    // Accessories scaled by level
+    if (level >= 25) {
+      const neck = level >= 65 ? 320310126 : 320310397;
+      const ring = level >= 65 ? 330110307 : 330110255;
+      const belt = level >= 60 ? 340410109 : 340110007;
+      for (const [slot, num] of [[0, 310110007], [2, 310110007], [3, neck], [5, belt], [7, ring], [9, ring]]) {
+        list.push({ slot, item_num: num, count: 1, durability: 8000, items: getItemFn ? getItemFn(num) : null });
+      }
+    }
+    return list;
+  }
+
+  function buildBotBag(bCls, isArcher, level, role, seed, getItemFn) {
+    const bag = [];
+    const push = (slot, item_num, count) => {
+      bag.push({ slot, item_num, count, durability: 10000, items: getItemFn ? getItemFn(item_num) : null });
+    };
+    const hpPot = level >= 50 ? 389014000 : 389010000;
+    const mpPot = level >= 50 ? 389020000 : 389016000;
+    push(14, hpPot, 40 + (seed % 120));
+    push(15, mpPot, 40 + (seed % 140));
+    push(16, 379099000, 3 + (seed % 8)); // Swift / Speed / Teleport items
+    if (isArcher) push(17, 391010000, 1500 + (seed % 2500)); // Arrows
+    if (bCls === 2 && !isArcher) push(17, 370004000, 10 + (seed % 25)); // Blood of wolf
+    if (role === 'merchant' || role === 'anvil' || level >= 60) {
+      push(18, 379021000, role === 'merchant' ? 20 + (seed % 40) : 2 + (seed % 6)); // Blessed Upgrade Scroll
+    }
+    if (role === 'anvil' || role === 'merchant') push(19, 379025000, 1 + (seed % 4)); // Trina's Piece
+    if (level >= 45) push(20, 381001000, 5 + (seed % 20)); // Gem / Trade item
+    return bag;
+  }
 
   const MERCHANT_CATALOG = [
     [156210007, 45000000, 1], [156210008, 135000000, 1], [111210007, 48000000, 1],
@@ -238,36 +285,46 @@
           role = 'merchant'; zone = 'moradon'; level = 55 + Math.floor(r1 * 28);
           const lane = Math.floor(i / 6);
           const col = i % 6;
-          ax = 320 + col * 6.8 + (r2 - 0.5) * 1.2;
-          az = (nation === 1 ? 354 - lane * 4.5 : 388 + lane * 4.5) + (r3 - 0.5) * 1.5;
+          ax = 322 + col * 5.2 + (r2 - 0.5) * 0.8;
+          az = (nation === 1 ? 367 + lane * 4.5 : 382 + lane * 4.5) + (r3 - 0.5) * 1.0;
           respawnX = ax; respawnZ = az;
         } else if (i < 19) {
           role = 'anvil'; zone = 'moradon'; level = 60 + Math.floor(r1 * 22);
           const aidx = i - 12;
-          ax = 302 + (aidx % 4) * 3.2 + (nation - 1) * 1.5;
-          az = 349 + Math.floor(aidx / 4) * 3.5;
-          respawnX = 320; respawnZ = 370;
+          const ang = ((aidx + (nation - 1) * 0.5) / 7) * Math.PI * 2;
+          ax = 305 + Math.cos(ang) * (3.6 + (aidx % 2) * 1.4);
+          az = 353 + Math.sin(ang) * (3.6 + (aidx % 2) * 1.4);
+          respawnX = 315; respawnZ = 362;
         } else if (i < 31) {
-          role = 'city'; zone = 'moradon'; level = 45 + Math.floor(r1 * 38);
-          const cidx = i - 19;
-          ax = 315 + (cidx * 17) % 85;
-          az = 335 + (cidx * 23) % 90;
-          respawnX = 350; respawnZ = 370;
+          role = 'city'; zone = 'moradon'; level = 42 + Math.floor(r1 * 40);
+          const cSpots = [[309, 398], [319, 428], [365, 422], [339, 389], [318, 365], [265, 378], [346, 296], [295, 355], [358, 354], [284, 438], [334, 405], [398, 372]];
+          const sp = cSpots[(i - 19) % cSpots.length];
+          ax = sp[0] + (r2 - 0.5) * 6;
+          az = sp[1] + (r3 - 0.5) * 6;
+          respawnX = 318; respawnZ = 365;
         } else if (i < 40) {
-          role = 'arena'; zone = 'moradon'; level = 68 + Math.floor(r1 * 15);
+          role = 'arena'; zone = 'arena'; level = 68 + Math.floor(r1 * 15);
           const arIdx = i - 31;
-          ax = 696 + (arIdx % 5) * 7.5;
-          az = (nation === 1 ? 450 : 478) + Math.floor(arIdx / 5) * 6;
+          ax = 112 + (arIdx % 5) * 7.5;
+          az = (nation === 1 ? 108 : 142) + Math.floor(arIdx / 5) * 6;
           respawnX = ax; respawnZ = az;
-        } else if ((nation === 1 && i >= 40 && i < 43) || (nation === 2 && i >= 40 && i < 42)) {
-          role = 'exp'; zone = 'moradon'; level = 5 + Math.floor(r1 * 25);
-          const slotIdx = nation === 1 ? (i - 40) : (3 + (i - 40)); // 5 total bots across 5 distinct Moradon slots
-          const camps = [[250, 290], [210, 240], [160, 195], [115, 255], [410, 275]];
+        } else if ((nation === 1 && i >= 40 && i < 42) || (nation === 2 && i === 40)) {
+          role = 'exp'; zone = 'moradon'; level = 2 + Math.floor(r1 * 6);
+          const slotIdx = nation === 1 ? (i - 40) : 2;
+          const camps = [[155, 195], [415, 225], [135, 385]];
           const cp = camps[slotIdx % camps.length];
-          ax = cp[0] + (r2 - 0.5) * 18;
-          az = cp[1] + (r3 - 0.5) * 18;
-          respawnX = 330; respawnZ = 355;
+          ax = cp[0] + (r2 - 0.5) * 12;
+          az = cp[1] + (r3 - 0.5) * 12;
+          respawnX = 318; respawnZ = 365;
           partyId = (nation === 1 ? 9100 : 9200);
+        } else if (i < 60) {
+          role = 'exp'; zone = nation === 1 ? 'karus2004' : 'elmo2004'; level = 32 + Math.floor(r1 * 28);
+          const sq = i - 40;
+          ax = (nation === 1 ? 1050 : 1400) + ((sq * 37) % 240);
+          az = (nation === 1 ? 1050 : 600) + ((sq * 43) % 360);
+          respawnX = nation === 1 ? 1079 : 1320;
+          respawnZ = nation === 1 ? 999 : 410;
+          partyId = (nation === 1 ? 9150 : 9250);
         } else if (i < 130) {
           role = 'pk'; zone = 'freezone_b'; level = 70 + Math.floor(r1 * 14);
           const sq = i - 60;
@@ -341,10 +398,9 @@
         }
 
         const isArcher = roleSlot === 2;
-        const presetKey = bCls === 1 || bCls === 13 ? (level >= 76 ? 'warrior2' : 'warrior')
-          : bCls === 2 ? (isArcher ? 'archer' : 'rogue')
-          : bCls === 3 ? 'mage' : 'priest';
-        const equipList = GEAR_PRESETS[presetKey].map((e) => ({ ...e, items: getItemFn ? getItemFn(e.item_num) : null }));
+        const equipList = buildBotEquipment(bCls, isArcher, level, id + i, getItemFn);
+        const bagList = buildBotBag(bCls, isArcher, level, role, id + i, getItemFn);
+        const gold = Math.round(65000 + level * 220000 * (role === 'merchant' ? 12 : role === 'anvil' ? 4 : 1) * (0.6 + r2));
 
         const clan = clans[i % clans.length];
         const isClanLeader = i < 5;
@@ -402,7 +458,9 @@
           clanLeader: isClanLeader,
           cape: clan.cape,
           np,
+          gold,
           equipList,
+          bagList,
           gearCache: null,
           merchantTitle: role === 'merchant' ? pick(SHOP_TITLES, r2) : '',
           wpX: ax,
@@ -519,6 +577,7 @@
       }
       setTimeout(() => this.pushInitialZoneBots(zone), 250);
       setTimeout(() => this.refreshAllGear(), 1800);
+      setTimeout(() => this.refreshAllGear(), 4200);
     }
 
     onKimRequest(zone, targetId) {
@@ -555,8 +614,13 @@
       if (!this.activeZone) return;
       for (const b of this.bots) {
         if (b.zone !== this.activeZone) continue;
+        b.gearCache = null;
         const gArr = this.buildGearForBot(b);
-        if (gArr.length) this.sendBotMeta(b, false);
+        if (gArr.length) {
+          this.sendBotMeta(b, false);
+          this.opts.emitZone(b.zone, 'gear', { id: String(b.id), g: gArr });
+        }
+        this.sendBotPos(b, true);
       }
     }
 
@@ -598,11 +662,22 @@
       this.opts.emitZone(b.zone, 'meta', { id: String(b.id), m, ...(ilk ? { ilk: 1 } : {}) });
     }
 
-    sendBotPos(b, force = false) {
+    botGroundY(x, curY, z) {
       try {
-        const hAt = g.__ko?.state?.heightAt;
-        if (typeof hAt === 'function') b.y = hAt(b.x, b.z) ?? b.y;
-      } catch {}
+        const st = g.__ko?.state;
+        if (typeof st?.surfaceAt === 'function') return st.surfaceAt(x, z, curY);
+        const yt = typeof st?.heightAt === 'function' ? st.heightAt(x, z) : null;
+        let y = Number.isFinite(yt) ? yt : (curY || 0);
+        if (st?.col?.heightBelow) {
+          const yc = st.col.heightBelow(x, Math.max(y, curY || y) + 12.0, z);
+          if (Number.isFinite(yc) && yc > y && yc < y + 12) y = yc;
+        }
+        return y;
+      } catch { return curY || 0; }
+    }
+
+    sendBotPos(b, force = false) {
+      b.y = this.botGroundY(b.x, b.y, b.z);
       b.seq += 1;
       const pl = {
         id: String(b.id),
@@ -946,7 +1021,12 @@
             b.chatCdUntil = now + 26000;
             this.sendBotChat(b, IDLE_CHATS.merchant[Math.floor(Math.random() * IDLE_CHATS.merchant.length)], Math.random() < 0.45);
           }
-          if (isNear && Math.random() < 0.05) this.sendBotPos(b, false);
+          if (!b._colSynced && g.__ko?.state?.col) {
+            b._colSynced = true;
+            this.sendBotPos(b, true);
+          } else if (isNear && Math.random() < 0.05) {
+            this.sendBotPos(b, false);
+          }
           continue;
         }
 
@@ -1071,10 +1151,19 @@
         }
 
         if (b.role === 'exp' && mobs.length) {
-          let bestMob = null, bestD = 999;
+          let bestMob = null, bestScore = 1e9;
           for (const m of mobs) {
+            if (isMoradon && player && !pDead) {
+              // Never steal mobs near the player or mobs the player has already damaged
+              if (dist(px, pz, m.x, m.z) < 28) continue;
+              if (m.hp < m.max_hp && dist(px, pz, m.x, m.z) < 42) continue;
+            }
             const d = dist(b.x, b.z, m.x, m.z);
-            if (d < 60 && d < bestD) { bestD = d; bestMob = m; }
+            if (d > 52) continue;
+            // Spread bots across different mobs instead of all swarming one target
+            const crowded = zoneBots.some((o) => o.id !== b.id && o.role === 'exp' && o.partyId !== b.partyId && dist(o.x, o.z, m.x, m.z) < 4.5) ? 24 : 0;
+            const score = d + crowded;
+            if (score < bestScore) { bestScore = score; bestMob = m; }
           }
           if (bestMob) {
             this.fightMob(b, bestMob, dt, now, isNear);
@@ -1087,19 +1176,47 @@
     }
 
     moveTowards(b, tx, tz, speed, dt) {
-      const dx = tx - b.x, dz = tz - b.z, d = Math.hypot(dx, dz);
-      if (d < 0.4) {
+      let cx = tx, cz = tz;
+      if (b.zone === 'moradon') {
+        cx = Math.max(40, Math.min(472, cx));
+        cz = Math.max(40, Math.min(472, cz));
+      }
+      const dx = cx - b.x, dz = cz - b.z, d = Math.hypot(dx, dz);
+      if (d < 0.45) {
         b.vx = 0; b.vz = 0; b.clip = 'breath';
         this.sendBotPos(b, false);
         return true;
       }
       const step = Math.min(d, speed * dt);
-      b.vx = (dx / d) * speed;
-      b.vz = (dz / d) * speed;
-      b.x += (dx / d) * step;
-      b.z += (dz / d) * step;
-      b.yaw = Math.atan2(dx, dz);
-      b.clip = speed > 4 ? 'run' : 'walk';
+      const col = g.__ko?.state?.col, hAt = g.__ko?.state?.heightAt;
+      const baseAngle = Math.atan2(dx, dz);
+      const tryAngles = col ? [0, 0.7, -0.7, 1.35, -1.35] : [0];
+      let moved = false;
+      for (const off of tryAngles) {
+        const ang = baseAngle + off;
+        const ux = Math.sin(ang), uz = Math.cos(ang);
+        const nx = b.x + ux * step, nz = b.z + uz * step;
+        const ny = this.botGroundY(nx, b.y, nz);
+        if (Math.abs(ny - b.y) > step * 1.8 + 0.5) continue;
+        if (col) {
+          const hit = col.segment(b.x, b.y + 0.8, b.z, ux, 0, uz, step + 0.45);
+          if (hit >= 0) continue;
+        }
+        b.vx = ux * speed;
+        b.vz = uz * speed;
+        b.x = nx;
+        b.y = ny;
+        b.z = nz;
+        b.yaw = ang;
+        b.clip = speed > 4 ? 'run' : 'walk';
+        moved = true;
+        break;
+      }
+      if (!moved) {
+        b.vx = 0; b.vz = 0; b.clip = 'breath';
+        b.nextMoveAt = Date.now() + 900;
+        b.wpX = b.ax; b.wpZ = b.az;
+      }
       this.sendBotPos(b, false);
       return false;
     }
@@ -1111,27 +1228,27 @@
 
     roamStep(b, dt, now, isMoradon, isNear) {
       if (now > b.nextMoveAt || dist(b.x, b.z, b.wpX, b.wpZ) < 1.3) {
-        if (isMoradon && b.role === 'city' && Math.random() < 0.22) {
-          b.restUntil = now + 5000 + Math.random() * 5000;
+        if (isMoradon && b.role === 'city' && Math.random() < 0.45) {
+          b.restUntil = now + 7000 + Math.random() * 7000;
           b.nextMoveAt = b.restUntil + 4000;
           return;
         }
-        b.nextMoveAt = now + 3800 + Math.random() * 5500;
+        b.nextMoveAt = now + (isMoradon ? 6500 : 4200) + Math.random() * 6500;
         if (isMoradon && b.role === 'city') {
-          const spots = [[309, 398], [319, 431], [368, 424], [338, 318], [305, 353], [350, 380], [285, 340], [345, 445]];
+          const spots = [[309, 398], [319, 428], [365, 422], [339, 389], [318, 365], [265, 378], [346, 296], [358, 354]];
           const s = spots[Math.floor(Math.random() * spots.length)];
-          b.wpX = s[0] + (Math.random() - 0.5) * 10;
-          b.wpZ = s[1] + (Math.random() - 0.5) * 10;
+          b.wpX = s[0] + (Math.random() - 0.5) * 7;
+          b.wpZ = s[1] + (Math.random() - 0.5) * 7;
         } else {
-          const r = b.role === 'pk' ? 42 : 22;
+          const r = b.role === 'pk' ? 38 : isMoradon ? 12 : 20;
           b.wpX = b.ax + (Math.random() - 0.5) * r * 2;
           b.wpZ = b.az + (Math.random() - 0.5) * r * 2;
         }
       }
-      const speed = b.role === 'pk' ? 6.2 : 3.2;
+      const speed = isMoradon ? 2.55 : (b.role === 'pk' ? 6.0 : 3.0);
       this.moveTowards(b, b.wpX, b.wpZ, speed, dt);
-      if (isNear && Math.random() < 0.006 && now > b.chatCdUntil) {
-        b.chatCdUntil = now + 26000;
+      if (isNear && Math.random() < 0.005 && now > b.chatCdUntil) {
+        b.chatCdUntil = now + 28000;
         const pool = IDLE_CHATS[b.role] || IDLE_CHATS.city;
         this.sendBotChat(b, pool[Math.floor(Math.random() * pool.length)]);
       }
@@ -1145,7 +1262,7 @@
       const range = this.attackRange(b);
       const d = dist(b.x, b.z, mob.x, mob.z);
       if (d > range) {
-        this.moveTowards(b, mob.x, mob.z, 6.2, dt);
+        this.moveTowards(b, mob.x, mob.z, 5.8, dt);
         return;
       }
       b.vx = 0; b.vz = 0; b.clip = 'breath';
@@ -1154,7 +1271,8 @@
       if (now < b.atkCdUntil) return;
       b.atkCdUntil = now + (b.bCls === 3 ? 1800 : 1300);
 
-      const dmg = Math.round(45 + b.level * 5.2 + Math.random() * 60);
+      let dmg = Math.round(45 + b.level * 5.2 + Math.random() * 60);
+      if (b.zone === 'moradon') dmg = Math.min(dmg, Math.max(8, Math.round((mob.max_hp || 40) * 0.35)));
       if (isNear) {
         this.opts.emitZone(b.zone, 'anim', { id: String(b.id), n: b.bCls === 3 ? 'spell' : 'attack', h: 0 });
         if (b.bCls === 3) {

@@ -418,10 +418,133 @@ function instantiate(rig, race, look) {  const bones = rig.joints.map(() => { co
 // ---------------- eşya modelleri (silah/kalkan: CN3CPlug, zırh: oyuncu iskeletine derili CN3CPart)
 let GEAR = null, GEAR_BASE = '';
 const gearBins = new Map();
+const IDENT_M = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+const LOCAL_SHIELD_M = [0, 0, 1, 0, 0, 1, 0, 0, -1, 0, 0, 0, 0.03, 0.02, 0.07, 1];
+
+function plugKind(name, meta) {
+  if (meta?.k) return Number(meta.k);
+  const seg = String(name || '').split('_')[1] || '';
+  const d = Number(seg[0]) || 2;
+  return d === 1 ? 11 : d === 3 ? 32 : d === 4 ? 42 : d === 5 ? 52 : d === 6 ? 70 : d === 7 ? 60 : d === 8 ? 110 : 21;
+}
+
+function weaponPalette(name, meta) {
+  const n = String(meta?.n || '').toLowerCase();
+  const rare = Number(meta?.a) || 1;
+  if (/hell breaker|lugias|hanguk|flame|fire|ignis|scorching/i.test(n)) return { blade: 0xd94826, edge: 0xffb347, hilt: 0x3b1e14, trim: 0xd4af37, glow: 0x7a1c08 };
+  if (/cold|glacier|ice|shard|chitin bow|enion|deep scar|sherion|erenion/i.test(n)) return { blade: /shard/i.test(n) ? 0x2eb872 : 0x5bb8e8, edge: 0xd9f7ff, hilt: 0x1e2b38, trim: 0xc2d4e8, glow: /shard/i.test(n) ? 0x0f5c35 : 0x154e75 };
+  if (/dark vane|lightning|giga|smite|defender|raptor|elixir/i.test(n)) {
+    if (/raptor/i.test(n)) return { blade: 0x8f1d2c, edge: 0xf4c77b, hilt: 0x2b1d17, trim: 0xd4af37, glow: 0x450b13 };
+    if (/elixir|defender/i.test(n)) return { blade: 0x3f6fe0, edge: 0xdbeafe, hilt: 0x2d241b, trim: 0xe2c060, glow: 0x1e3a8a };
+    if (/smite/i.test(n)) return { blade: 0xe6c35c, edge: 0xfff5c0, hilt: 0x3f2e1e, trim: 0xf5d76e, glow: 0x5c4409 };
+    return { blade: 0x7c8cf8, edge: 0xeef2ff, hilt: 0x1f2433, trim: 0xc0c8e0, glow: 0x2c347a };
+  }
+  if (rare >= 6) return { blade: 0xc8d2e3, edge: 0xffffff, hilt: 0x38281c, trim: 0xd4af37, glow: 0x1c2538 };
+  if (rare >= 3) return { blade: 0xb0bac9, edge: 0xe5ecf6, hilt: 0x3d2c1e, trim: 0xb8964c, glow: 0x080c12 };
+  return { blade: 0x8f98a6, edge: 0xcfd6e0, hilt: 0x4a3525, trim: 0x787e8a, glow: 0x000000 };
+}
+
+/** Build crisp multi-part local 3D weapon/shield/bow/staff mesh aligned to KO hand joint */
+function createLocalWeaponPlug(name, info) {
+  const meta = info?.meta || {};
+  const k = plugKind(name, meta);
+  const pal = weaponPalette(name, meta);
+  const g = new THREE.Group();
+  const metal = new THREE.MeshLambertMaterial({ color: pal.blade, emissive: pal.glow, emissiveIntensity: 0.45 });
+  const edgeMat = new THREE.MeshLambertMaterial({ color: pal.edge, emissive: pal.glow, emissiveIntensity: 0.35 });
+  const hiltMat = new THREE.MeshLambertMaterial({ color: pal.hilt });
+  const trimMat = new THREE.MeshLambertMaterial({ color: pal.trim, emissive: pal.glow, emissiveIntensity: 0.25 });
+  const add = (geo, mat, px = 0, py = 0, pz = 0, rx = 0, ry = 0, rz = 0) => {
+    const m = new THREE.Mesh(geo, mat);
+    m.position.set(px, py, pz);
+    if (rx || ry || rz) m.rotation.set(rx, ry, rz);
+    m.frustumCulled = false;
+    g.add(m);
+    return m;
+  };
+
+  if (k === 60) {
+    // Shield centered cleanly outside left forearm/wrist
+    add(new THREE.BoxGeometry(0.46, 0.72, 0.045), trimMat, 0, 0.02, 0);
+    add(new THREE.BoxGeometry(0.39, 0.64, 0.055), metal, 0, 0.02, 0.006);
+    add(new THREE.CylinderGeometry(0.085, 0.11, 0.06, 12), edgeMat, 0, 0.04, 0.032, Math.PI / 2, 0, 0);
+    add(new THREE.BoxGeometry(0.06, 0.56, 0.062), trimMat, 0, 0.02, 0.01);
+    add(new THREE.BoxGeometry(0.34, 0.06, 0.062), trimMat, 0, 0.08, 0.01);
+  } else if (k === 70 || k === 71 || k === 120 || k === 130) {
+    // Recurve Bow / Crossbow on left arm joint 5
+    add(new THREE.CylinderGeometry(0.022, 0.022, 0.24, 8), hiltMat, 0, 0, 0);
+    add(new THREE.CylinderGeometry(0.018, 0.024, 0.56, 8), metal, 0, 0.36, -0.09, -0.34, 0, 0);
+    add(new THREE.CylinderGeometry(0.024, 0.018, 0.56, 8), metal, 0, -0.36, -0.09, 0.34, 0, 0);
+    add(new THREE.CylinderGeometry(0.012, 0.018, 0.32, 6), trimMat, 0, 0.68, -0.22, -0.58, 0, 0);
+    add(new THREE.CylinderGeometry(0.018, 0.012, 0.32, 6), trimMat, 0, -0.68, -0.22, 0.58, 0, 0);
+    add(new THREE.CylinderGeometry(0.005, 0.005, 1.56, 6), edgeMat, 0, 0, -0.29);
+  } else if (k === 110) {
+    // Mystic Staff with glowing element crystal orb
+    add(new THREE.CylinderGeometry(0.024, 0.028, 1.62, 8), hiltMat, 0, 0.42, 0);
+    add(new THREE.CylinderGeometry(0.036, 0.028, 0.14, 8), trimMat, 0, 1.24, 0);
+    add(new THREE.TorusGeometry(0.11, 0.016, 6, 14), trimMat, 0, 1.40, 0, 0, Math.PI / 2, 0);
+    const orbMat = new THREE.MeshBasicMaterial({ color: pal.edge });
+    add(new THREE.OctahedronGeometry(0.095, 1), orbMat, 0, 1.41, 0);
+  } else if (k === 11) {
+    // Dagger / Stiletto
+    add(new THREE.CylinderGeometry(0.018, 0.02, 0.18, 8), hiltMat, 0, 0.02, 0);
+    add(new THREE.BoxGeometry(0.16, 0.025, 0.04), trimMat, 0, 0.11, 0);
+    add(new THREE.ConeGeometry(0.045, 0.48, 4), edgeMat, 0, 0.36, 0);
+    add(new THREE.BoxGeometry(0.022, 0.34, 0.045), metal, 0, 0.28, 0);
+  } else if (k === 51 || k === 52) {
+    // Polearm / Raptor / Glave / Spear
+    add(new THREE.CylinderGeometry(0.024, 0.026, 1.85, 8), hiltMat, 0, 0.52, 0);
+    add(new THREE.CylinderGeometry(0.036, 0.032, 0.16, 8), trimMat, 0, 1.38, 0);
+    add(new THREE.ConeGeometry(0.06, 0.36, 4), edgeMat, 0, 1.62, 0);
+    add(new THREE.BoxGeometry(0.025, 0.42, 0.30), metal, 0, 1.28, -0.14);
+    add(new THREE.BoxGeometry(0.028, 0.38, 0.08), edgeMat, 0, 1.28, -0.27);
+  } else if (k === 31 || k === 32) {
+    // 1H / 2H Axe
+    const len = k === 32 ? 1.38 : 0.96;
+    add(new THREE.CylinderGeometry(0.022, 0.025, len, 8), hiltMat, 0, len * 0.35, 0);
+    add(new THREE.CylinderGeometry(0.038, 0.038, 0.14, 8), trimMat, 0, len * 0.72, 0);
+    add(new THREE.BoxGeometry(0.026, 0.34, 0.28), metal, 0, len * 0.72, -0.13);
+    add(new THREE.BoxGeometry(0.028, 0.38, 0.07), edgeMat, 0, len * 0.72, -0.26);
+    if (k === 32) {
+      add(new THREE.BoxGeometry(0.026, 0.30, 0.22), metal, 0, len * 0.72, 0.11);
+      add(new THREE.BoxGeometry(0.028, 0.34, 0.06), edgeMat, 0, len * 0.72, 0.22);
+    }
+  } else if (k === 41 || k === 42) {
+    // 1H / 2H Mace / Hammer (Iron Impact, Hell Breaker, Smite Hammer)
+    const len = k === 42 ? 1.35 : 0.95;
+    add(new THREE.CylinderGeometry(0.023, 0.026, len, 8), hiltMat, 0, len * 0.34, 0);
+    add(new THREE.BoxGeometry(0.24, 0.22, 0.36), metal, 0, len * 0.74, 0);
+    add(new THREE.BoxGeometry(0.26, 0.12, 0.40), trimMat, 0, len * 0.74, 0);
+    add(new THREE.ConeGeometry(0.055, 0.18, 4), edgeMat, 0, len * 0.88, 0);
+  } else {
+    // 1H / 2H Sword
+    const twoH = k === 22;
+    const len = twoH ? 1.32 : 0.92;
+    add(new THREE.CylinderGeometry(0.02, 0.022, twoH ? 0.28 : 0.20, 8), hiltMat, 0, 0.02, 0);
+    add(new THREE.SphereGeometry(0.036, 8, 6), trimMat, 0, twoH ? -0.12 : -0.08, 0);
+    add(new THREE.BoxGeometry(0.06, 0.035, twoH ? 0.32 : 0.24), trimMat, 0, 0.12, 0);
+    add(new THREE.BoxGeometry(0.024, len * 0.78, twoH ? 0.11 : 0.078), metal, 0, 0.12 + len * 0.39, 0);
+    add(new THREE.ConeGeometry(twoH ? 0.06 : 0.045, 0.24, 4), edgeMat, 0, 0.12 + len * 0.86, 0);
+  }
+  return { obj: g, info };
+}
+
 export async function loadGearMeta(base) {
   GEAR_BASE = base;
-  const r = await fetch(`${base}/esya.json${tazele()}`, { cache: 'no-cache' }).catch(() => null);
+  const localOnly = !base || base.startsWith('./') || (window.KO_SOLO_MODE && !new URLSearchParams(location.search).has('npcassets'));
+  const r = localOnly ? null : await fetch(`${base}/esya.json${tazele()}`, { cache: 'no-cache' }).catch(() => null);
   GEAR = r?.ok ? await r.json() : null;
+  if (!GEAR) {
+    const mod = await fetch('./assets/esya/modeller.json').then((x) => (x.ok ? x.json() : [])).catch(() => []);
+    const plugs = {};
+    for (const x of mod) {
+      if (!x?.i) continue;
+      const k = Number(x.k) || 0;
+      const joint = k === 60 ? 7 : (k === 70 || k === 71 || k === 120 || k === 130) ? 5 : 12;
+      plugs[x.i] = { type: 0, joint, local: true, meta: x, m: k === 60 ? LOCAL_SHIELD_M : IDENT_M, parts: [] };
+    }
+    GEAR = { version: 1, local: true, plugs, parts: {} };
+  }
   return GEAR;
 }
 export const gearMeta = () => GEAR;
@@ -464,7 +587,12 @@ function attrsOf(key, bin, p, skinned) {
 /** silah modeli: {obj, info} */
 export async function createPlug(name) {
   const ek = GEAR?.plugs?.[name] ? null : EK_PLUG.get(name) || null;
-  const info = GEAR?.plugs?.[name] || ek?.info; if (!info) return null;
+  const info = GEAR?.plugs?.[name] || ek?.info;
+  if (!info) {
+    if (GEAR?.local && /^1_/.test(String(name))) return createLocalWeaponPlug(name, { joint: 12, m: IDENT_M, meta: { n: name } });
+    return null;
+  }
+  if (info.local) return createLocalWeaponPlug(name, info);
   const bin = await gearBin('p_' + name, ek);
   const g = new THREE.Group();
   const texs = await Promise.all(info.parts.map((p, i) => texOnce('p_' + name + ':' + i, bin, p)));
@@ -482,14 +610,15 @@ export async function createGearPart(name) {
   return new THREE.SkinnedMesh(attrsOf('z_' + name, bin, p, true), mat);
 }
 /** eşya dosyalarını önceden indir (oyuna girişte kuşanılı eşyalar beklemeden görünsün) */
-export function preloadGear(names) { for (const n of names) { if (GEAR?.plugs?.[n]) gearBin('p_' + n).catch(() => {}); else if (GEAR?.parts?.[n]) gearBin('z_' + n).catch(() => {}); } }
+export function preloadGear(names) { for (const n of names) { const p = GEAR?.plugs?.[n]; if (p && !p.local) gearBin('p_' + n).catch(() => {}); else if (GEAR?.parts?.[n]) gearBin('z_' + n).catch(() => {}); } }
 
 // ---------------- kanat / arkalık modelleri (Wing.tbl → chr\*.n3chr, kendi iskeleti ve animasyonu var)
 let KANAT = null, KANAT_BASE = '';
 export async function loadKanatMeta(base) {
   KANAT_BASE = base;
-  const r = await fetch(`${base}/kanat.json${tazele()}`, { cache: 'no-cache' }).catch(() => null);
-  KANAT = r?.ok ? await r.json() : null;
+  const localOnly = !base || base.startsWith('./') || (window.KO_SOLO_MODE && !new URLSearchParams(location.search).has('npcassets'));
+  const r = localOnly ? null : await fetch(`${base}/kanat.json${tazele()}`, { cache: 'no-cache' }).catch(() => null);
+  KANAT = r?.ok ? await r.json() : { version: 1, local: true, items: {}, silah: {}, models: {} };
   return KANAT;
 }
 export const kanatFor = (org) => KANAT?.items?.[org] || null;

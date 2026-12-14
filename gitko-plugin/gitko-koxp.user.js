@@ -60,33 +60,40 @@
   document.body.append(box);
 
   const $ = (s) => box.querySelector(s);
-  function step() {
+  async function step() {
     if (!mem.active) return;
     const ko = window.__ko;
+    const cb = ko?.state?.combat;
+    const chr = ko?.character;
+    if (!ko || !cb || !chr || cb.dead) return;
     const prof = JOB_PROFILES[mem.job] || JOB_PROFILES.warrior;
     const skillName = prof.skills[skillIdx % prof.skills.length];
     skillIdx++;
-    if (mem.autoPotHp && ko?.character && ko.character.hp > 0 && ko.character.hp < ko.character.max_hp * (mem.hpPct / 100)) {
+    const st = cb.stats || chr;
+    if (mem.autoPotHp && Number(st.hp) > 0 && Number(st.hp) < Number(st.max_hp || 1) * (mem.hpPct / 100)) {
       window.dispatchEvent(new KeyboardEvent('keydown', { key: '9', bubbles: true }));
     }
-    if (mem.autoTarget && ko?.state?.combat) {
-      const cb = ko.state.combat;
-      if (!cb.saldiriyor?.() && cb.mobs && ko?.player?.position) {
+    if (mem.autoTarget && cb.mobs && ko?.player?.position) {
+      if (!cb.genie?.saldiriyor?.()) {
         const p = ko.player.position;
         let best = null, bestD = mem.rangeM;
         for (const m of cb.mobs.values()) {
-          if (m.dead || !(Number(m.hp) > 0) || !m.pos) continue;
+          if (cb.genie?.olu?.(m) || m.dying > performance.now() || !(Number(m.hp) > 0) || !m.pos) continue;
           const d = Math.hypot(m.pos.x - p.x, m.pos.z - p.z);
           if (d < bestD) { bestD = d; best = m; }
         }
-        if (best) cb.saldir?.(best);
+        if (best) cb.genie?.saldir?.(best);
       }
     }
     window.dispatchEvent(new KeyboardEvent('keydown', { key: String((skillIdx % 5) + 1), bubbles: true }));
     if (mem.autoBuff && ++buffTick % 18 === 0) window.dispatchEvent(new KeyboardEvent('keydown', { key: '8', bubbles: true }));
-    if (mem.autoLoot && ko?.sb && ko?.character?.id) {
-      ko.sb.rpc('pet_topla', { p_cid: ko.character.id }).then(({ data }) => {
-        if (data?.collected > 0) { mem.looted += data.collected; saveMem(mem); }
+    if (mem.autoLoot && ko?.sb && chr.id && ko?.player?.position) {
+      ko.sb.from('loot_boxes').select('id,x,z').eq('zone', chr.zone || 'moradon').limit(8).then(({ data: rows }) => {
+        for (const r of rows || []) {
+          ko.sb.rpc('pet_topla', { p_char: chr.id, p_box: r.id, p_x: ko.player.position.x, p_z: ko.player.position.z }).then(({ data }) => {
+            if (data?.ok) { mem.looted++; ko.state?.inv?.reload?.(); saveMem(mem); }
+          }).catch(() => {});
+        }
       }).catch(() => {});
     }
     $('#gkk-stats').textContent = `Bellek: ${mem.looted} kutu · ${skillName}`;

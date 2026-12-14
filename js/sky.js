@@ -237,6 +237,7 @@ const _hsl = { h: 0, s: 0, l: 0 };
 function tonYumusat(c) {
   c.getHSL(_hsl); const h = _hsl.h * 360;
   if (h >= 10 && h <= 55) c.setHSL(_hsl.h, _hsl.s * 0.3, _hsl.l + (1 - _hsl.l) * 0.4);   // turuncu: ayrıca %40 daha açık (kullanıcı isteği)
+  else if (h >= 145 && h <= 195) c.setHSL(_hsl.h, _hsl.s * 0.5, _hsl.l);                  // neon camgöbeği/turkuaz sis yumuşatılır
   else if (h >= 250 && h <= 335) c.setHSL(_hsl.h, _hsl.s * 0.3, _hsl.l);
   return c;
 }

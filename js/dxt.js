@@ -154,9 +154,14 @@ export function downsample(src, w, h, cutoff = 0) {
   for (let y = 0; y < nh; y++) for (let x = 0; x < nw; x++) {
     const x0 = Math.min(w - 1, x * 2), x1 = Math.min(w - 1, x * 2 + 1), y0 = Math.min(h - 1, y * 2), y1 = Math.min(h - 1, y * 2 + 1);
     const a = (y0 * w + x0) * 4, b = (y0 * w + x1) * 4, c = (y1 * w + x0) * 4, d = (y1 * w + x1) * 4, o = (y * nw + x) * 4;
-    const wa = src[a + 3] + 1, wb = src[b + 3] + 1, wc = src[c + 3] + 1, wd = src[d + 3] + 1, ws = wa + wb + wc + wd;
-    // renk alfa ağırlıklı (saydam piksellerin rengi kenarlara sızmasın)
-    for (let k = 0; k < 3; k++) out[o + k] = (src[a + k] * wa + src[b + k] * wb + src[c + k] * wc + src[d + k] * wd) / ws + 0.5;
+    // ignore near-transparent texels during RGB averaging so black transparent margins do not halo foliage mips
+    const wa = src[a + 3] > 16 ? src[a + 3] : 0, wb = src[b + 3] > 16 ? src[b + 3] : 0, wc = src[c + 3] > 16 ? src[c + 3] : 0, wd = src[d + 3] > 16 ? src[d + 3] : 0;
+    const ws = wa + wb + wc + wd;
+    if (ws > 0) {
+      for (let k = 0; k < 3; k++) out[o + k] = (src[a + k] * wa + src[b + k] * wb + src[c + k] * wc + src[d + k] * wd) / ws + 0.5;
+    } else {
+      for (let k = 0; k < 3; k++) out[o + k] = (src[a + k] + src[b + k] + src[c + k] + src[d + k] + 2) >> 2;
+    }
     out[o + 3] = (src[a + 3] + src[b + 3] + src[c + 3] + src[d + 3] + 2) >> 2;
   }
   if (cutoff > 0) preserveCoverage(src, w * h, out, nw * nh, cutoff);

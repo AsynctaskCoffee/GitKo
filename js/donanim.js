@@ -930,10 +930,98 @@ export async function applyGear(api, race, codes, force = false) {
       rebUygula(api, 'parca:' + L.key, m, rb);
     }).catch(() => {}));
   }
+  applyLocalArmorStyle(api, race, want, rebs);
   await Promise.all(jobs);
 }
 
 // Kanatlar yeni KO iskeleti için (eklem 15 = sırt) derilenmiş; bu client'ın 24 eklemli iskeletinde 15 = baş ucu.
+
+function localArmorTheme(org) {
+  const n = Number(org) || 0;
+  if (!n) return null;
+  const clsGroup = Math.floor(n / 10000000); // 20=war, 24=rog, 26=mag, 28=pri
+  const tier = Math.floor(n / 1000000) % 10; // 1=cloth/paper, 2=half, 3=plate, 4=full plate, 5=chitin, 6=shell, 8=krowaz/mythril
+  let base = 0xd8dce4, trim = 0xc59d42, em = 0x000000, pauldron = tier >= 4;
+  if (clsGroup === 20) { // Warrior
+    base = tier >= 6 ? 0x6b7790 : tier === 5 ? 0x5c6878 : tier === 4 ? 0x8d95a3 : 0xa59a8e;
+    trim = tier >= 6 ? 0xd4af37 : 0x9aa4b5;
+    if (tier >= 6) em = 0x241208;
+  } else if (clsGroup === 24) { // Rogue
+    base = tier >= 6 ? 0x4b5c58 : tier === 5 ? 0x3b4d44 : tier === 4 ? 0x66736d : 0x8f8274;
+    trim = tier >= 6 ? 0x45c488 : 0x8ba897;
+    if (tier >= 6) em = 0x092418;
+  } else if (clsGroup === 26) { // Mage
+    base = tier >= 6 ? 0x733a7a : tier === 5 ? 0x8a3448 : tier === 4 ? 0x3f4e8c : 0x7e6d8a;
+    trim = tier >= 6 ? 0xeb9b38 : 0xc9a050;
+    if (tier >= 6) em = 0x2a0826;
+  } else if (clsGroup === 28) { // Priest
+    base = tier >= 6 ? 0xc8c0a8 : tier === 5 ? 0x8a95ab : tier === 4 ? 0xa3abbd : 0xb5aa96;
+    trim = tier >= 6 ? 0xffd269 : 0xc0c8d8;
+    if (tier >= 6) em = 0x241d08;
+  } else if (n >= 50000000) { // Valkyrie / Bahamut / Gryphon costumes
+    base = 0x8c70a8; trim = 0xf2c95e; em = 0x1e0e30; pauldron = true;
+  }
+  return { base, trim, em, pauldron, tier };
+}
+
+function applyLocalArmorStyle(api, race, want, rebs) {
+  const G = gearMeta();
+  if (!G?.local) return;
+  const partMap = { upper: want.get(43) || want.get(4), lower: want.get(44) || want.get(43) || want.get(10), hands: want.get(45) || want.get(43) || want.get(12), feet: want.get(46) || want.get(43) || want.get(13) };
+  for (const [partNameKey, itemRes] of Object.entries(partMap)) {
+    const theme = localArmorTheme(itemRes);
+    api.group.traverse((m) => {
+      if (!m.isSkinnedMesh || m.userData.gear || m.name !== partNameKey) return;
+      if (!m.userData._origMat) m.userData._origMat = m.material;
+      if (!m.userData._localMat) m.userData._localMat = m.userData._origMat.clone();
+      m.material = m.userData._localMat;
+      if (theme) {
+        m.material.color.setHex(theme.base);
+        if (m.material.emissive) { m.material.emissive.setHex(theme.em); m.material.emissiveIntensity = 0.6; }
+      } else {
+        m.material.color.setHex(0xffffff);
+        if (m.material.emissive) m.material.emissive.setHex(0x000000);
+      }
+    });
+  }
+  // Attach sleek 3D shoulder pauldrons & helm crown for higher-tier armor without missing binary parts
+  const chestTheme = localArmorTheme(partMap.upper);
+  const helmId = want.get(42) || want.get(1);
+  const pKey = `${chestTheme?.tier || 0}:${chestTheme?.trim || 0}:${helmId ? 1 : 0}`;
+  if (api._gear.get('localTrim') !== pKey) {
+    api._gear.set('localTrim', pKey);
+    api.setPlug('localP_L', null); api.setPlug('localP_R', null); api.setPlug('localHelm', null);
+    if (chestTheme?.pauldron && !KURIAN.has(race)) {
+      const mat = new THREE.MeshLambertMaterial({ color: chestTheme.trim, emissive: chestTheme.em, emissiveIntensity: 0.45 });
+      const mkPauldron = (sx) => {
+        const pg = new THREE.Group();
+        const plate = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.11, 0.19), mat);
+        plate.position.set(sx * 0.04, 0.03, 0);
+        plate.rotation.z = sx * -0.35;
+        plate.frustumCulled = false;
+        pg.add(plate);
+        return pg;
+      };
+      api.setPlug('localP_L', mkPauldron(1), 4, IDENT);
+      api.setPlug('localP_R', mkPauldron(-1), 9, IDENT);
+    }
+    if (helmId) {
+      const ht = localArmorTheme(helmId) || chestTheme || { trim: 0xc8c8d0, em: 0x10141c };
+      const hMat = new THREE.MeshLambertMaterial({ color: ht.trim, emissive: ht.em, emissiveIntensity: 0.35 });
+      const hg = new THREE.Group();
+      const circlet = new THREE.Mesh(new THREE.TorusGeometry(0.115, 0.018, 6, 14), hMat);
+      circlet.rotation.x = Math.PI / 2;
+      circlet.position.set(0, 0.11, 0.01);
+      circlet.frustumCulled = false;
+      hg.add(circlet);
+      const crest = new THREE.Mesh(new THREE.ConeGeometry(0.03, 0.08, 4), hMat);
+      crest.position.set(0, 0.145, 0.11);
+      crest.frustumCulled = false;
+      hg.add(crest);
+      api.setPlug('localHelm', hg, 14, IDENT);
+    }
+  }
+}
 // Kanadı göğüs eklemine (Chest2) bağlayıp sırta yerleştir.
 function sirtaTak(api, mesh) {
   const g = mesh.geometry;

@@ -1975,66 +1975,7 @@
         }
         return { data: out, error: null };
       }
-      // ---- 100 Bot World: Equipment, Info, Merchant Buy, PvP, Party & PM ----
-      case 'oyuncu_ekipman': {
-        const be = ensureBotEngine();
-        const tid = Number(args.p_hedef);
-        const bot = be?.botById.get(tid);
-        if (bot) {
-          const esyalar = bot.equipList.map((e) => ({
-            slot: e.slot,
-            item_num: e.item_num,
-            count: 1,
-            durability: 9000,
-            items: getItem(e.item_num),
-          }));
-          return {
-            data: {
-              ok: true,
-              name: bot.name,
-              nation: bot.nation,
-              race: bot.race,
-              face: bot.face,
-              hair: bot.hair,
-              sr: null,
-              class: bot.cls,
-              level: bot.level,
-              esyalar,
-            },
-            error: null,
-          };
-        }
-        const ch = findChar(tid);
-        if (!ch) return { data: { ok: false }, error: null };
-        const inv = getCharInv(ch.id).filter((r) => r.slot >= 0 && r.slot <= 13).map((r) => ({ ...r, items: getItem(r.item_num) }));
-        return { data: { ok: true, name: ch.name, nation: ch.nation, race: ch.race, face: ch.face, hair: ch.hair, sr: ch.sac_renk ?? null, class: ch.class, level: ch.level, esyalar: inv }, error: null };
-      }
-      case 'oyuncu_bilgi': {
-        const be = ensureBotEngine();
-        const tid = Number(args.p_hedef);
-        const bot = be?.botById.get(tid);
-        const target = bot || findChar(tid);
-        if (!target) return { data: { ok: false, reason: 'Player not found.' }, error: null };
-        const sorted = be ? [...be.bots].sort((a, b) => b.np - a.np) : [];
-        const rank = bot ? (sorted.findIndex((x) => x.id === bot.id) + 1) : 1;
-        return {
-          data: {
-            ok: true,
-            name: target.name,
-            level: target.level,
-            nation: target.nation,
-            class: bot ? bot.cls : target.class,
-            np: bot ? bot.np : (target.ulus_puani || 0),
-            klan: bot ? bot.clan : null,
-            klan_derece: bot ? bot.clanGrade : 0,
-            klan_lider: bot ? (be.bots.find((x) => x.clanId === bot.clanId && x.clanLeader)?.name || '-') : '-',
-            klan_sira: bot ? (bot.clanId % 10) : 0,
-            sira: { '1': rank || 1 },
-            iliski: bot ? `${bot.role.toUpperCase()} (${bot.zone})` : '-',
-          },
-          error: null,
-        };
-      }
+      // ---- 100 Bot World: Merchant Buy, PvP, Party & PM ----
       case 'pazar_al': {
         const be = ensureBotEngine();
         const ch = findChar(args.p_char);
@@ -2238,6 +2179,81 @@
         writeTable('inventory', inv);
         return { data: { ok: true, kc: 999999, bc: 999999 }, error: null };
       }
+      case 'genie_tik': {
+        const ch = findChar(args.p_char) || loadStore().characters[0];
+        if (!ch) return { data: { ok: true, kalan: 7200 }, error: null };
+        const dec = Math.max(0, Number(args.p_sn) || 60);
+        if (ch.genie_kalan == null) ch.genie_kalan = 7200;
+        ch.genie_kalan = Math.max(60, Number(ch.genie_kalan) - dec);
+        saveStore();
+        return { data: { ok: true, kalan: ch.genie_kalan }, error: null };
+      }
+      case 'oyuncu_envanter':
+      case 'oyuncu_ekipman': {
+        const hedef = Number(args.p_hedef);
+        const ch = findChar(hedef);
+        if (ch) {
+          const rows = getCharInv(ch.id)
+            .map((r) => ({ slot: r.slot, item_num: r.item_num, count: r.count ?? 1, durability: r.durability ?? 9000, items: getItem(r.item_num) || {} }));
+          return {
+            data: {
+              ok: true, id: ch.id, name: ch.name, race: ch.race, level: ch.level, class: ch.class, nation: ch.nation,
+              face: ch.face ?? 0, hair: ch.hair ?? 0, sac_renk: ch.sac_renk ?? null, gold: ch.gold ?? 0, np: ch.np ?? 0,
+              klan: ch.klan || null, esyalar: rows,
+            },
+            error: null,
+          };
+        }
+        const be = ensureBotEngine();
+        const bot = be?.botById?.get?.(hedef);
+        if (!bot) return { data: { ok: false, reason: 'Player not found.' }, error: null };
+        const rawList = [...(bot.equipList || []), ...(bot.bagList || [])];
+        const esyalar = rawList.map((e) => ({
+          slot: e.slot,
+          item_num: e.item_num,
+          count: e.count ?? 1,
+          durability: e.durability ?? 9000,
+          items: e.items || getItem(e.item_num) || {},
+        }));
+        return {
+          data: {
+            ok: true, id: bot.id, name: bot.name, race: bot.race, level: bot.level, class: bot.cls, nation: bot.nation,
+            face: bot.face ?? 0, hair: bot.hair ?? 0, sac_renk: null, gold: bot.gold ?? 0, np: bot.np ?? 0,
+            klan: bot.clan || null, esyalar,
+          },
+          error: null,
+        };
+      }
+      case 'oyuncu_bilgi': {
+        const hedef = Number(args.p_hedef);
+        const me = findChar(args.p_char) || loadStore().characters[0];
+        const ch = findChar(hedef);
+        if (ch) {
+          const dusman = me && Number(ch.nation) !== Number(me.nation);
+          return {
+            data: {
+              ok: true, id: ch.id, name: ch.name, nation: ch.nation, class: ch.class, level: ch.level,
+              np: ch.np || 0, iliski: dusman ? 'Enemy' : 'Ally', klan: ch.klan || null, klan_derece: 1,
+              klan_lider: ch.name, klan_sira: 1, sira: { '0': 1, '1': 1 },
+            },
+            error: null,
+          };
+        }
+        const be = ensureBotEngine();
+        const bot = be?.botById?.get?.(hedef);
+        if (!bot) return { data: { ok: false, reason: 'The player could not be found.' }, error: null };
+        const dusman = me && Number(bot.nation) !== Number(me.nation);
+        const rk = Math.max(1, Math.min(250, Math.round(100 - Math.min(95, (bot.np || 0) / 800))));
+        return {
+          data: {
+            ok: true, id: bot.id, name: bot.name, nation: bot.nation, class: bot.cls, level: bot.level,
+            np: bot.np || 0, iliski: dusman ? 'Enemy' : 'Friend', klan: bot.clan || null,
+            klan_derece: bot.clanGrade || 3, klan_lider: bot.clanLeader ? bot.name : `${bot.clan || 'Clan'}Leader`,
+            klan_sira: Math.max(1, (bot.id % 4) + 1), sira: { '1': rk, '2': rk + 12 },
+          },
+          error: null,
+        };
+      }
       case 'npc_gorev_liste':
       case 'chaotic_liste':
       case 'chaotic_droplar':
@@ -2246,7 +2262,6 @@
       case 'destek_cevaplar':
       case 'hedef_etkiler':
       case 'esya_varyant':
-      case 'oyuncu_envanter':
       case 'web_gm_haritalar':
       case 'web_gm_kullanicilar':
       case 'web_gm_chaotic':

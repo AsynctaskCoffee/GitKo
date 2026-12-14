@@ -367,7 +367,9 @@ export function initPazar({ sb, character, state, hud }) {
     if (p.tz && p.tzAd !== ad) { p.tz.removeFromParent(); p.tz = null; }
     if (!p.tz) { p.tz = new THREE.Mesh(g, mat); p.tz.castShadow = false; w.add(p.tz); p.tzAd = ad; }
     const yaw = Number(p.st.yaw) || 0, x = p.st.x + Math.sin(yaw) * 0.9, z = p.st.z + Math.cos(yaw) * 0.9;
-    p.tz.position.set(x, state.heightAt?.(x, z) ?? 0, z); p.tz.rotation.y = yaw;
+    const y = (state.surfaceAt || state.heightAt)?.(x, z) ?? 0;
+    p.tz.position.set(x, y, z); p.tz.rotation.y = yaw;
+    p.tzCol = !!state.col;
   }
 
   // ---------------- başın üstündeki tabela (co_tradeitemdisplay)
@@ -422,9 +424,13 @@ export function initPazar({ sb, character, state, hud }) {
     const cam = K.camera, W = innerWidth, H = innerHeight, ben = K.player?.position;
     for (const [id, p] of PAZAR) {
       if (!p.el) continue;
+      if (p.tz && !p.tzCol && state.col && state.surfaceAt) {
+        p.tz.position.y = state.surfaceAt(p.tz.position.x, p.tz.position.z);
+        p.tzCol = true;
+      }
       const r = id === Number(character.id) ? (benimYerde() ? K.player : null) : state.remotes?.get(String(id));
       if (r?.obj || r?.isObject3D) { (r.obj || r).getWorldPosition(v3); v3.y += 2.35; }   // tabela ve pazar duyurusu başın biraz üstünde
-      else { const h = state.heightAt?.(p.st.x, p.st.z) ?? 0; v3.set(p.st.x, h + 2.35, p.st.z); K.world?.localToWorld?.(v3); }
+      else { const h = (state.surfaceAt || state.heightAt)?.(p.st.x, p.st.z) ?? 0; v3.set(p.st.x, h + 2.35, p.st.z); K.world?.localToWorld?.(v3); }
       const d = ben ? Math.hypot(p.st.x - ben.x, p.st.z - ben.z) : 0;
       v3.project(cam);
       const gor = !liste && v3.z < 1 && Math.abs(v3.x) < 1.2 && Math.abs(v3.y) < 1.2 && d < TABELA_MESAFE;   // Pazar Listesi açıkken tabelalar gizli
